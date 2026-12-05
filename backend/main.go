@@ -80,6 +80,7 @@ func main() {
 	}
 	r.Use(gin.Recovery())
 	r.Use(middleware.CORSMiddleware())
+	r.Use(middleware.CrawlerDefenseMiddleware())
 	r.Use(middleware.AnalyticsMiddleware())
 
 	// Setup routes
@@ -88,6 +89,7 @@ func main() {
 	// Background jobs (best-effort)
 	services.StartCloudflareAutoPurgeScheduler()
 	services.StartAnalyticsCleanupScheduler()
+	middleware.StartCrawlerDefenseCleanup()
 
 	// Get host and port from environment
 	host := os.Getenv("HOST")

@@ -1,0 +1,144 @@
+package services
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode"
+
+	"fanuc-backend/models"
+)
+
+type DescriptionParameter struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+func descriptionParameterKey(value string) string {
+	key := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, value)
+	switch key {
+	case "productfamilyseries", "productseries", "familyseries":
+		return "series"
+	}
+	return key
+}
+
+// IsFixedProductDescriptionField keeps administrative identity and commerce
+// fields in their existing storefront panels instead of repeating them in copy.
+func IsFixedProductDescriptionField(name string) bool {
+	switch descriptionParameterKey(name) {
+	case "sku", "brand", "brandname", "manufacturer", "manufacturername", "model", "modelnumber", "modelpartnumber", "partnumber", "mpn", "ordernumber", "productname", "name", "weight", "weightkg", "netweight", "grossweight", "shippingweight", "dimensions", "condition", "conditiontype", "warranty", "warrantyperiod", "leadtime", "price", "stock", "stockquantity", "availability", "minimumorderquantity", "moq", "origin", "origincountry", "countryoforigin", "packaging", "packaginginfo", "certifications", "category", "componenttype", "producttype", "itemtypename", "品牌", "制造商", "型号", "零件号", "订货号", "重量", "重量kg", "尺寸", "成色", "保修", "交期", "库存":
+		return true
+	}
+	return false
+}
+
+// ProductDescriptionParameters accepts saved catalogue facts only. It never
+// derives electrical ratings or compatibility from a model identifier.
+func ProductDescriptionParameters(product models.Product) []DescriptionParameter {
+	parameters := make([]DescriptionParameter, 0)
+	seen := map[string]bool{}
+	add := func(name string, raw any) {
+		name = strings.TrimSpace(name)
+		if IsFixedProductDescriptionField(name) {
+			return
+		}
+		var value string
+		switch typed := raw.(type) {
+		case string:
+			value = typed
+		case float64:
+			value = fmt.Sprint(typed)
+		case bool:
+			value = fmt.Sprint(typed)
+		default:
+			return
+		}
+		value = strings.TrimSpace(value)
+		key := descriptionParameterKey(name)
+		if key == "" || value == "" || strings.Contains(value, "\ufffd") || strings.Contains(value, "?") || seen[key] {
+			return
+		}
+		switch strings.ToLower(value) {
+		case "unknown", "n/a", "null", "not specified", "-":
+			return
+		}
+		seen[key] = true
+		name = strings.Join(strings.Fields(strings.ReplaceAll(name, "_", " ")), " ")
+		parameters = append(parameters, DescriptionParameter{Name: name, Value: value})
+	}
+	var specs map[string]any
+	if json.Unmarshal([]byte(product.TechnicalSpecs), &specs) == nil {
+		keys := make([]string, 0, len(specs))
+		for key := range specs {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			add(key, specs[key])
+		}
+	}
+	for _, attribute := range product.Attributes {
+		add(attribute.AttributeName, attribute.AttributeValue)
+	}
+	return parameters
+}
+
+// BasicProductDescription avoids model-memory claims when the saved record
+// contains no usable technical parameters.
+func BasicProductDescription(product models.Product) string {
+	model := strings.TrimSpace(product.Model)
+	if model == "" {
+		model = strings.TrimSpace(product.PartNumber)
+	}
+	if model == "" {
+		model = strings.TrimSpace(product.SKU)
+	}
+	identity := strings.TrimSpace(product.Brand + " " + model)
+	return "## Product overview\n\n" + identity + ".\n\nConfirm the required electrical ratings, interfaces and installation requirements against the manufacturer's documentation before ordering."
+}
+
+var descriptionListField = regexp.MustCompile(`^\s*(?:[-*+]\s+|\d+[.)]\s+)?\**([^:：|]+?)\**\s*[:：]\s*`)
+
+// BuildAIProductDescription owns the factual table. Provider-written tables
+// are replaced by saved facts so generated numbers cannot silently become specs.
+func BuildAIProductDescription(description string, product models.Product) string {
+	lines := strings.Split(strings.ReplaceAll(strings.TrimSpace(description), "\r\n", "\n"), "\n")
+	kept := make([]string, 0, len(lines))
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "|") {
+			continue
+		}
+		heading := strings.ToLower(strings.TrimSpace(strings.TrimLeft(trimmed, "#")))
+		if heading == "technical parameters" || heading == "technical specifications" || heading == "specifications" || heading == "key details" {
+			continue
+		}
+		if match := descriptionListField.FindStringSubmatch(trimmed); len(match) > 1 && IsFixedProductDescriptionField(match[1]) {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	text := strings.TrimSpace(strings.Join(kept, "\n"))
+	parameters := ProductDescriptionParameters(product)
+	if len(parameters) == 0 {
+		return BasicProductDescription(product)
+	}
+	var table strings.Builder
+	table.WriteString("\n\n## Technical parameters\n\n| Parameter | Value |\n| --- | --- |\n")
+	escape := func(value string) string {
+		value = strings.ReplaceAll(value, "|", "\\|")
+		return strings.Join(strings.Fields(value), " ")
+	}
+	for _, parameter := range parameters {
+		fmt.Fprintf(&table, "| %s | %s |\n", escape(parameter.Name), escape(parameter.Value))
+	}
+	return text + strings.TrimRight(table.String(), "\n")
+}

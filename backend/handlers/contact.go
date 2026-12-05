@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // 使用 models.ContactMessage 替代本地定义
@@ -39,16 +42,39 @@ func (h *ContactHandler) SubmitContact(c *gin.Context) {
 		return
 	}
 
+	// Only customer-editable fields may enter a new contact message.
+	req = models.ContactMessage{Name: req.Name, Email: req.Email, Phone: req.Phone,
+		Company: req.Company, Subject: req.Subject, Message: req.Message, InquiryType: req.InquiryType}
+	if key := strings.TrimSpace(c.GetHeader("Idempotency-Key")); key != "" {
+		if len(key) > 128 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid idempotency key"})
+			return
+		}
+		payload, _ := json.Marshal(req)
+		digest := fmt.Sprintf("%x", sha256.Sum256(append([]byte(key+"\n"), payload...)))
+		req.IdempotencyKey = &digest
+	}
 	// 获取客户端信息
 	req.IPAddress = c.ClientIP()
 	req.UserAgent = c.GetHeader("User-Agent")
 	req.NotificationStatus = "queued"
 
 	// 保存到数据库
-	if err := h.db.Create(&req).Error; err != nil {
+	result := h.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&req)
+	if result.Error != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": "Failed to save contact message",
 		})
+		return
+	}
+
+	if result.RowsAffected == 0 && req.IdempotencyKey != nil {
+		var existing models.ContactMessage
+		if h.db.Where("idempotency_key = ?", *req.IdempotencyKey).First(&existing).Error != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve contact message"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"message": "Contact message submitted successfully", "id": existing.ID})
 		return
 	}
 
@@ -56,7 +82,14 @@ func (h *ContactHandler) SubmitContact(c *gin.Context) {
 	go func(messageID uint, baseURL string) {
 		err := services.NotifyAdminContactMessage(h.db, baseURL, messageID)
 		updates := map[string]any{"notification_status": "sent", "notification_error": ""}
-		if err != nil { updates["notification_status"] = "failed"; updates["notification_error"] = strings.TrimSpace(err.Error()); log.Printf("contact notification: %v", err) } else { now := time.Now(); updates["notification_sent_at"] = &now }
+		if err != nil {
+			updates["notification_status"] = "failed"
+			updates["notification_error"] = strings.TrimSpace(err.Error())
+			log.Printf("contact notification: %v", err)
+		} else {
+			now := time.Now()
+			updates["notification_sent_at"] = &now
+		}
 		_ = h.db.Model(&models.ContactMessage{}).Where("id = ?", messageID).Updates(updates).Error
 	}(req.ID, siteURL)
 
@@ -68,15 +101,34 @@ func (h *ContactHandler) SubmitContact(c *gin.Context) {
 
 // RetryContactNotification retries delivery without changing the customer message status.
 func (h *ContactHandler) RetryContactNotification(c *gin.Context) {
-	id := c.Param("id")
+	id, parseErr := strconv.ParseUint(c.Param("id"), 10, 32)
+	if parseErr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid contact message ID",
+		})
+		return
+	}
 	var message models.ContactMessage
-	if err := h.db.First(&message, id).Error; err != nil { c.JSON(http.StatusNotFound, gin.H{"error": "Contact message not found"}); return }
-	if err := h.db.Model(&message).Updates(map[string]any{"notification_status": "queued", "notification_error": ""}).Error; err != nil { c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to queue contact notification"}); return }
+	if err := h.db.First(&message, "id = ?", id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Contact message not found"})
+		return
+	}
+	if err := h.db.Model(&message).Updates(map[string]any{"notification_status": "queued", "notification_error": ""}).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to queue contact notification"})
+		return
+	}
 	baseURL := os.Getenv("SITE_URL")
 	go func(messageID uint, siteURL string) {
 		err := services.NotifyAdminContactMessage(h.db, siteURL, messageID)
 		updates := map[string]any{"notification_status": "sent", "notification_error": ""}
-		if err != nil { updates["notification_status"] = "failed"; updates["notification_error"] = strings.TrimSpace(err.Error()); log.Printf("contact notification retry: %v", err) } else { now := time.Now(); updates["notification_sent_at"] = &now }
+		if err != nil {
+			updates["notification_status"] = "failed"
+			updates["notification_error"] = strings.TrimSpace(err.Error())
+			log.Printf("contact notification retry: %v", err)
+		} else {
+			now := time.Now()
+			updates["notification_sent_at"] = &now
+		}
 		_ = h.db.Model(&models.ContactMessage{}).Where("id = ?", messageID).Updates(updates).Error
 	}(message.ID, baseURL)
 	c.JSON(http.StatusAccepted, gin.H{"message": "Contact notification queued", "notification_status": "queued"})
@@ -155,10 +207,16 @@ func (h *ContactHandler) GetContacts(c *gin.Context) {
 
 // GetContact 获取单个联系消息（管理员）
 func (h *ContactHandler) GetContact(c *gin.Context) {
-	id := c.Param("id")
+	id, parseErr := strconv.ParseUint(c.Param("id"), 10, 32)
+	if parseErr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid contact message ID",
+		})
+		return
+	}
 	var message models.ContactMessage
 
-	if err := h.db.First(&message, id).Error; err != nil {
+	if err := h.db.First(&message, "id = ?", id).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			c.JSON(http.StatusNotFound, gin.H{
 				"error": "Contact message not found",
@@ -184,7 +242,13 @@ func (h *ContactHandler) GetContact(c *gin.Context) {
 
 // UpdateContactStatus 更新联系消息状态（管理员）
 func (h *ContactHandler) UpdateContactStatus(c *gin.Context) {
-	id := c.Param("id")
+	id, parseErr := strconv.ParseUint(c.Param("id"), 10, 32)
+	if parseErr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid contact message ID",
+		})
+		return
+	}
 	var req struct {
 		Status     string `json:"status" binding:"required"`
 		Priority   string `json:"priority"`
@@ -199,7 +263,7 @@ func (h *ContactHandler) UpdateContactStatus(c *gin.Context) {
 	}
 
 	var message models.ContactMessage
-	if err := h.db.First(&message, id).Error; err != nil {
+	if err := h.db.First(&message, "id = ?", id).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{
 			"error": "Contact message not found",
 		})
@@ -240,7 +304,13 @@ func (h *ContactHandler) UpdateContactStatus(c *gin.Context) {
 
 // DeleteContact 删除联系消息（管理员）
 func (h *ContactHandler) DeleteContact(c *gin.Context) {
-	id := c.Param("id")
+	id, parseErr := strconv.ParseUint(c.Param("id"), 10, 32)
+	if parseErr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid contact message ID",
+		})
+		return
+	}
 
 	if err := h.db.Delete(&models.ContactMessage{}, id).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{

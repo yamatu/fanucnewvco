@@ -1015,6 +1015,7 @@ func MigratedModels() []interface{} {
 		&models.TicketAttachment{},
 		&models.MediaAsset{},
 		&models.CloudflareCacheSetting{},
+		&models.CloudflareChallengeRule{},
 		&models.AIAgentProfile{},
 		&models.AIAgentSetting{},
 		&models.AIAgentSEOJob{},

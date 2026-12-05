@@ -1,13 +1,13 @@
 package routes
 
 import (
-	"time"
 	"fanuc-backend/config"
 	"fanuc-backend/controllers"
 	"fanuc-backend/handlers"
 	"fanuc-backend/middleware"
 	"fanuc-backend/services"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -610,6 +610,8 @@ func SetupRoutes(r *gin.Engine) {
 		{
 			publicOrders.POST("", orderController.CreateOrder)
 			publicOrders.POST("/:id/payment", orderController.ProcessPayment)
+			publicOrders.POST("/track/:orderNumber/access", middleware.LoginRateLimitMiddleware(), orderController.VerifyOrderAccess)
+			publicOrders.POST("/track/:orderNumber/code", middleware.LoginRateLimitMiddleware(), orderController.SendOrderAccessCode)
 			publicOrders.GET("/track/:orderNumber", orderController.GetOrderByNumber) // Order tracking endpoint
 		}
 

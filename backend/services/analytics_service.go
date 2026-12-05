@@ -268,3 +268,12 @@ func StartAnalyticsCleanupScheduler() {
 		}
 	}()
 }
+
+// IsKnownCrawlerAllowed keeps recognized SEO and AI/GEO crawlers usable when defense is enabled.
+func IsKnownCrawlerAllowed(ua, botName string) bool {
+	value := strings.ToLower(strings.TrimSpace(ua + " " + botName))
+	for _, token := range []string{"googlebot", "bingbot", "yandexbot", "baiduspider", "duckduckbot", "sogou", "applebot", "petalbot", "gptbot", "oai-searchbot", "chatgpt-user", "claudebot", "claude-searchbot", "claude-user", "perplexitybot", "perplexity-user", "ccbot"} {
+		if strings.Contains(value, token) { return true }
+	}
+	return false
+}

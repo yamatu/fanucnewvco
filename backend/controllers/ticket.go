@@ -283,7 +283,15 @@ func (tc *TicketController) GetAllTickets(c *gin.Context) {
 
 // UpdateTicketStatus updates ticket status/priority (admin only)
 func (tc *TicketController) UpdateTicketStatus(c *gin.Context) {
-	ticketID := c.Param("id")
+	ticketID, parseErr := strconv.ParseUint(c.Param("id"), 10, 32)
+	if parseErr != nil {
+		c.JSON(http.StatusBadRequest, models.APIResponse{
+			Success: false,
+			Message: "Invalid ticket ID",
+			Error:   "invalid_id",
+		})
+		return
+	}
 
 	var req models.TicketUpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -298,7 +306,7 @@ func (tc *TicketController) UpdateTicketStatus(c *gin.Context) {
 	db := config.GetDB()
 	var ticket models.Ticket
 
-	if err := db.First(&ticket, ticketID).Error; err != nil {
+	if err := db.First(&ticket, "id = ?", ticketID).Error; err != nil {
 		c.JSON(http.StatusNotFound, models.APIResponse{
 			Success: false,
 			Message: "Ticket not found",
@@ -376,7 +384,7 @@ func (tc *TicketController) AdminReplyToTicket(c *gin.Context) {
 
 	// Verify ticket exists
 	var ticket models.Ticket
-	if err := db.First(&ticket, ticketID).Error; err != nil {
+	if err := db.First(&ticket, "id = ?", ticketID).Error; err != nil {
 		c.JSON(http.StatusNotFound, models.APIResponse{
 			Success: false,
 			Message: "Ticket not found",
@@ -418,7 +426,15 @@ func (tc *TicketController) AdminReplyToTicket(c *gin.Context) {
 
 // GetAdminTicketDetails returns a specific ticket (admin only)
 func (tc *TicketController) GetAdminTicketDetails(c *gin.Context) {
-	ticketID := c.Param("id")
+	ticketID, parseErr := strconv.ParseUint(c.Param("id"), 10, 32)
+	if parseErr != nil {
+		c.JSON(http.StatusBadRequest, models.APIResponse{
+			Success: false,
+			Message: "Invalid ticket ID",
+			Error:   "invalid_id",
+		})
+		return
+	}
 
 	db := config.GetDB()
 	var ticket models.Ticket
@@ -428,7 +444,7 @@ func (tc *TicketController) GetAdminTicketDetails(c *gin.Context) {
 		Preload("Replies.Customer").
 		Preload("Replies.AdminUser").
 		Preload("AssignedTo").
-		First(&ticket, ticketID).Error; err != nil {
+		First(&ticket, "id = ?", ticketID).Error; err != nil {
 		c.JSON(http.StatusNotFound, models.APIResponse{
 			Success: false,
 			Message: "Ticket not found",

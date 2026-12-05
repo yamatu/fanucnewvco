@@ -9,6 +9,7 @@ import (
 	"fanuc-backend/utils"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	neturl "net/url"
 	"strconv"
@@ -97,6 +98,20 @@ func withPublicProductPreloads(db *gorm.DB) *gorm.DB {
 	return q
 }
 
+// pickPreferredSKUMatch returns the row whose SKU matches the earliest
+// candidate, so an exact hit on the requested spelling wins over a padded or
+// brand-prefixed alias. The newest match is used as a fallback.
+func pickPreferredSKUMatch(matches []models.Product, candidates []string) models.Product {
+	for _, want := range candidates {
+		for i := range matches {
+			if matches[i].SKU == want {
+				return matches[i]
+			}
+		}
+	}
+	return matches[0]
+}
+
 // Shared finder for SKU-based retrieval with tolerant matching
 func findProductBySKUInternal(sku string) (models.Product, error) {
 	var product models.Product
@@ -127,11 +142,23 @@ func findProductBySKUInternal(sku string) (models.Product, error) {
 	add("FANUC-" + normalized)
 	add("FANUC " + normalized)
 
-	// Step 1: exact SKU match
-	if err := withPublicProductPreloads(db).
+	// Step 1: exact SKU match. GORM inlines the argument of
+	// Order(gorm.Expr(...)) as raw SQL, so FIELD(sku, ?) emitted the candidate
+	// slice verbatim and failed with "Unknown column ..."; FIELD() is MySQL-only
+	// as well. Select with a bound IN list and resolve the priority in Go.
+	var skuMatches []models.Product
+	err := withPublicProductPreloads(db).
 		Where("sku IN ?", candidates).
-		Order(gorm.Expr("FIELD(sku, ?) DESC, updated_at DESC", candidates)).
-		First(&product).Error; err != nil {
+		Order("updated_at DESC").
+		Limit(len(candidates) * 2).
+		Find(&skuMatches).Error
+	if err == nil && len(skuMatches) > 0 {
+		return pickPreferredSKUMatch(skuMatches, candidates), nil
+	}
+	if err == nil {
+		err = gorm.ErrRecordNotFound
+	}
+	if err != nil {
 		if err != gorm.ErrRecordNotFound {
 			return product, err
 		}
@@ -298,6 +325,16 @@ func (pc *ProductController) GetProducts(c *gin.Context) {
 		query = query.Where("brand = ?", strings.TrimSpace(brand))
 	}
 
+	for _, filter := range []struct{ key, condition string }{{"min_price", "price >= ?"}, {"max_price", "price <= ?"}} {
+		if raw := c.Query(filter.key); raw != "" {
+			price, err := strconv.ParseFloat(raw, 64)
+			if err != nil || price < 0 || math.IsNaN(price) || math.IsInf(price, 0) {
+				c.JSON(http.StatusBadRequest, models.APIResponse{Success: false, Message: "Invalid price filter"})
+				return
+			}
+			query = query.Where(filter.condition, price)
+		}
+	}
 	if search != "" {
 		query = applyProductSearchFilter(query, search)
 	}
@@ -338,9 +375,16 @@ func (pc *ProductController) GetProducts(c *gin.Context) {
 		orderColumn = "price"
 	case "name":
 		orderColumn = "name"
+	case "stock_quantity":
+		orderColumn = "stock_quantity"
+	case "is_featured":
+		orderColumn = "is_featured"
 	}
 	// The id tie-breaker follows sortDir so (is_active, <column>) indexes can serve
 	// the ORDER BY; a mixed direction forced a filesort of the whole catalogue.
+	if isPublic && orderColumn == "price" {
+		query = query.Order("CASE WHEN price > 0 THEN 0 ELSE 1 END ASC")
+	}
 	query = query.Order(orderColumn + " " + sortDir).Order("id " + sortDir)
 
 	// Get total count
@@ -480,7 +524,15 @@ func preferExistingDescription(current, imported string) string {
 // Body (JSON): { "source_base_url": "https://fanucworld.com", "apply": false }
 // If apply=true, it will update meta_title, meta_description, meta_keywords, description; category is suggested only.
 func (pc *ProductController) AutoImportSEO(c *gin.Context) {
-	productID := c.Param("id")
+	productID, parseErr := strconv.ParseUint(c.Param("id"), 10, 32)
+	if parseErr != nil {
+		c.JSON(http.StatusBadRequest, models.APIResponse{
+			Success: false,
+			Message: "Invalid product ID",
+			Error:   "invalid_id",
+		})
+		return
+	}
 	var req struct {
 		SourceBaseURL string `json:"source_base_url"`
 		Apply         bool   `json:"apply"`
@@ -502,7 +554,7 @@ func (pc *ProductController) AutoImportSEO(c *gin.Context) {
 
 	db := config.GetDB()
 	var product models.Product
-	if err := db.Preload("Category").First(&product, productID).Error; err != nil {
+	if err := db.Preload("Category").First(&product, "id = ?", productID).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			c.JSON(http.StatusNotFound, models.APIResponse{Success: false, Message: "Product not found", Error: "product_not_found"})
 			return
@@ -673,13 +725,28 @@ func buildCandidates(source string, sku string) ([]string, []string) {
 
 // GetProduct returns a single product by ID
 func (pc *ProductController) GetProduct(c *gin.Context) {
-	id := c.Param("id")
+	raw := strings.TrimSpace(c.Param("id"))
 
 	var product models.Product
 	db := config.GetDB()
 
-	if err := withProductPreloads(db).First(&product, id).Error; err != nil {
-		if err == gorm.ErrRecordNotFound {
+	// GORM renders the condition argument of First(&dest, cond) as raw SQL when
+	// cond is a string. A non-numeric segment such as /products/SAP-10561 was
+	// therefore sent as "WHERE id = SAP - 10561" and failed with "Unknown column
+	// 'SAP'" (HTTP 500, plus a SQL-injection surface). Numeric segments keep the
+	// primary-key lookup; anything else goes through the tolerant SKU finder so
+	// links built from a SKU still resolve.
+	var lookupErr error
+	if id, parseErr := strconv.ParseUint(raw, 10, 64); parseErr == nil && id > 0 {
+		lookupErr = withProductPreloads(db).Where("id = ?", id).First(&product).Error
+	} else if raw != "" {
+		product, lookupErr = findProductBySKUInternal(raw)
+	} else {
+		lookupErr = gorm.ErrRecordNotFound
+	}
+
+	if lookupErr != nil {
+		if lookupErr == gorm.ErrRecordNotFound {
 			c.JSON(http.StatusNotFound, models.APIResponse{
 				Success: false,
 				Message: "Product not found",
@@ -690,7 +757,7 @@ func (pc *ProductController) GetProduct(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, models.APIResponse{
 			Success: false,
 			Message: "Database error",
-			Error:   err.Error(),
+			Error:   lookupErr.Error(),
 		})
 		return
 	}
@@ -1097,13 +1164,21 @@ func (pc *ProductController) UpdateProduct(c *gin.Context) {
 
 // DeleteProduct deletes a product
 func (pc *ProductController) DeleteProduct(c *gin.Context) {
-	id := c.Param("id")
+	id, parseErr := strconv.ParseUint(c.Param("id"), 10, 32)
+	if parseErr != nil {
+		c.JSON(http.StatusBadRequest, models.APIResponse{
+			Success: false,
+			Message: "Invalid product ID",
+			Error:   "invalid_id",
+		})
+		return
+	}
 
 	db := config.GetDB()
 
 	// Check if product exists
 	var product models.Product
-	if err := db.First(&product, id).Error; err != nil {
+	if err := db.First(&product, "id = ?", id).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			c.JSON(http.StatusNotFound, models.APIResponse{
 				Success: false,
@@ -1185,7 +1260,15 @@ func (pc *ProductController) DeleteProduct(c *gin.Context) {
 
 // AddImage adds an image URL to a product
 func (pc *ProductController) AddImage(c *gin.Context) {
-	productID := c.Param("id")
+	productID, parseErr := strconv.ParseUint(c.Param("id"), 10, 32)
+	if parseErr != nil {
+		c.JSON(http.StatusBadRequest, models.APIResponse{
+			Success: false,
+			Message: "Invalid product ID",
+			Error:   "invalid_id",
+		})
+		return
+	}
 
 	var req models.ImageReq
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -1201,7 +1284,7 @@ func (pc *ProductController) AddImage(c *gin.Context) {
 
 	// Check if product exists
 	var product models.Product
-	if err := db.First(&product, productID).Error; err != nil {
+	if err := db.First(&product, "id = ?", productID).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			c.JSON(http.StatusNotFound, models.APIResponse{
 				Success: false,
@@ -1288,13 +1371,21 @@ func (pc *ProductController) AddImage(c *gin.Context) {
 
 // GetProductImages returns all images for a product (from JSON field)
 func (pc *ProductController) GetProductImages(c *gin.Context) {
-	productID := c.Param("id")
+	productID, parseErr := strconv.ParseUint(c.Param("id"), 10, 32)
+	if parseErr != nil {
+		c.JSON(http.StatusBadRequest, models.APIResponse{
+			Success: false,
+			Message: "Invalid product ID",
+			Error:   "invalid_id",
+		})
+		return
+	}
 
 	db := config.GetDB()
 
 	// Get product
 	var product models.Product
-	if err := db.First(&product, productID).Error; err != nil {
+	if err := db.First(&product, "id = ?", productID).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			c.JSON(http.StatusNotFound, models.APIResponse{
 				Success: false,
@@ -1339,14 +1430,22 @@ func (pc *ProductController) GetProductImages(c *gin.Context) {
 
 // DeleteImage deletes a specific image from a product (by URL or index)
 func (pc *ProductController) DeleteImage(c *gin.Context) {
-	productID := c.Param("id")
+	productID, parseErr := strconv.ParseUint(c.Param("id"), 10, 32)
+	if parseErr != nil {
+		c.JSON(http.StatusBadRequest, models.APIResponse{
+			Success: false,
+			Message: "Invalid product ID",
+			Error:   "invalid_id",
+		})
+		return
+	}
 	imageIndex := c.Param("imageIndex") // Changed from imageId to imageIndex
 
 	db := config.GetDB()
 
 	// Get product
 	var product models.Product
-	if err := db.First(&product, productID).Error; err != nil {
+	if err := db.First(&product, "id = ?", productID).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			c.JSON(http.StatusNotFound, models.APIResponse{
 				Success: false,

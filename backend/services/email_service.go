@@ -312,7 +312,7 @@ func CreateAndSendVerificationCode(db *gorm.DB, email string, purpose Verificati
 	if !s.Enabled {
 		return errors.New("email is disabled")
 	}
-	if !s.VerificationEnabled {
+	if !s.VerificationEnabled && !strings.HasPrefix(string(purpose), "order_access_") {
 		return errors.New("email verification is disabled")
 	}
 
