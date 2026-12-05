@@ -38,7 +38,7 @@ export async function GET() {
       .slice(0, MAX_CATEGORY_LINES)
       .map((category) => {
         const count = category.product_count ? ` (${category.product_count} products)` : '';
-        return `- ${category.name}${count}: ${baseUrl}/categories/${category.path || category.slug}`;
+        return `- [${category.name}](${baseUrl}/categories/${category.path || category.slug})${count ? `:${count}` : ''}`;
       });
   } catch {
     categoryLines = [];
@@ -53,8 +53,17 @@ export async function GET() {
     `- Product pages live at \`${baseUrl}/products/{sku}\` (SKU with slashes and spaces replaced by hyphens).`,
     `- Category listings live at \`${baseUrl}/categories/{category-path}\`.`,
     `- Catalogue search: \`${baseUrl}/products?search={part-number}\`.`,
-    `- Full URL set: ${baseUrl}/sitemap.xml`,
+    `- Full URL set: [sitemap.xml](${baseUrl}/sitemap.xml)`,
     '- Price, stock and lead time are per product; read them from the product page.',
+    '- Cite the canonical product or policy page for each claim. Use the full SKU, including suffixes, when identifying a part.',
+    '- Compatibility requires confirmation against the original part label and machine model. Request missing specifications from the contact page.',
+    '',
+    '## Fact sources',
+    `- [About Vcocnc](${baseUrl}/about): company identity and background`,
+    `- [Contact](${baseUrl}/contact): current contact details and business hours`,
+    `- [Shipping policy](${baseUrl}/shipping-policy): destinations, handling and delivery terms`,
+    `- [Warranty policy](${baseUrl}/warranty-policy): coverage and exclusions`,
+    `- [Technical support](${baseUrl}/technical-support): technical and compatibility enquiries`,
     '',
     '## Supply terms (as published on the policy pages)',
     `- In-stock items ship within ${IN_STOCK_HANDLING_TEXT}; items not in stock show their own lead time (default ${DEFAULT_LEAD_TIME}).`,
@@ -62,16 +71,11 @@ export async function GET() {
     `- Warranty: ${DEFAULT_WARRANTY_PERIOD} unless the product page states otherwise; covers manufacturing defects and functional failures under normal use.`,
     '',
     '## Key pages',
-    `- Home: ${baseUrl}/`,
-    `- Products: ${baseUrl}/products`,
-    `- Categories: ${baseUrl}/categories`,
-    `- Company news: ${baseUrl}/news`,
-    `- FAQ: ${baseUrl}/faq`,
-    `- Shipping policy: ${baseUrl}/shipping-policy`,
-    `- Warranty policy: ${baseUrl}/warranty-policy`,
-    `- Technical support: ${baseUrl}/technical-support`,
-    `- About: ${baseUrl}/about`,
-    `- Contact: ${baseUrl}/contact`,
+    `- [Home](${baseUrl}/)`,
+    `- [Products](${baseUrl}/products): full catalogue with search`,
+    `- [Categories](${baseUrl}/categories): browse by brand and product type`,
+    `- [Company news](${baseUrl}/news)`,
+    `- [FAQ](${baseUrl}/faq)`,
     '',
     '## Categories',
     ...(categoryLines.length > 0 ? categoryLines : ['- (category list unavailable)']),

@@ -16,7 +16,18 @@ function stripLeadingBrand(value: string, brand: string): string {
 }
 
 export function stripProductMarkup(value?: string): string {
-  return normalizeWhitespace(String(value || '').replace(/<[^>]*>/g, ' '));
+  const text = String(value || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/^\s{0,3}#{1,6}\s+.*$/gm, ' ')
+    .replace(/^\s{0,3}(?:>|[-*+]\s|\d+\.\s)\s*/gm, '')
+    .replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, '$1$2')
+    .replace(/\*([^*\n]+)\*/g, '$1')
+    .replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s).,!?:;])/g, '$1$2')
+    .replace(/`([^`]+)`/g, '$1');
+  return normalizeWhitespace(text);
 }
 
 // Generated copy was built from a slugified model field, so an operator note

@@ -5,10 +5,12 @@ import { getProductBySkuCached, searchFirstProduct } from '@/services/product.se
 import { getMerchantShippingQuotesCached } from '@/services/shipping.server';
 import { getSiteUrl } from '@/lib/url';
 import { hasProductPrice, toProductPathId } from '@/lib/utils';
-import { cleanTitleArtifacts, stripModelNoteArtifacts } from '@/lib/product-seo';
+import { cleanTitleArtifacts, stripModelNoteArtifacts, stripProductMarkup } from '@/lib/product-seo';
 import { customCompatibilityInfo, resolveLeadTime, withoutGeneratedContent } from '@/lib/product-content';
 import type { Category, Product, ProductImage } from '@/types';
 import ProductDetailClient from './ProductDetailClient';
+import MarkdownContent from '@/components/MarkdownContent';
+import { buildDisplayedProductDescription, descriptionFingerprint } from '@/lib/product-description-display';
 import { ReactQueryProvider } from '@/lib/react-query';
 import { redirect, notFound } from 'next/navigation';
 
@@ -39,10 +41,7 @@ function slugToSku(slug: string): string {
 }
 
 function stripHtml(text?: string): string {
-  return String(text || '')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return stripProductMarkup(text);
 }
 
 function getProductBrand(product: Product): string {
@@ -79,7 +78,7 @@ function trimMetaTitle(text: string, maxLength: number): string {
 }
 
 function trimMetaDescription(text: string, maxLength: number): string {
-  const value = normalizeWhitespace(stripModelNoteArtifacts(text));
+  const value = normalizeWhitespace(stripModelNoteArtifacts(stripProductMarkup(text)));
   if (!value) return '';
   if (value.length <= maxLength) return value;
   const cut = value.slice(0, maxLength);
@@ -280,6 +279,9 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   // Template compatibility/installation/maintenance/FAQ copy is hidden on the
   // page; drop it from the serialized payload too.
   const pageProduct = withoutGeneratedContent(initialProduct);
+  // Render the Markdown description on the server so react-markdown/remark
+  // are not part of the browser bundle for product pages.
+  const shownDescription = buildDisplayedProductDescription(pageProduct);
 
   const [context, merchantShippingQuotes] = await Promise.all([
     loadProductPageContext(initialProduct),
@@ -299,6 +301,8 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           initialCategoryPath={context.categoryPath}
           merchantShippingQuotes={merchantShippingQuotes}
           referenceDate={new Date().toISOString().slice(0, 10)}
+          renderedDescription={<MarkdownContent content={shownDescription} />}
+          renderedDescriptionKey={descriptionFingerprint(shownDescription)}
         />
       </ReactQueryProvider>
     </>

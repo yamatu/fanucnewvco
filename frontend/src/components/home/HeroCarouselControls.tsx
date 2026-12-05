@@ -61,7 +61,7 @@ export default function HeroCarouselControls({ slides, autoPlayMs }: HeroCarouse
               alt={activeSlide.title}
               width={1920}
               height={1080}
-              quality={70}
+              quality={50}
               className="absolute inset-0 h-full w-full object-cover"
               sizes="100vw"
             />
@@ -73,7 +73,7 @@ export default function HeroCarouselControls({ slides, autoPlayMs }: HeroCarouse
               <h2 className="text-4xl md:text-6xl lg:text-7xl font-bold mb-6 leading-tight text-gray-900">
                 {activeSlide.title}
               </h2>
-              <p className="text-xl md:text-2xl lg:text-3xl font-light mb-8 text-yellow-600">
+              <p className="text-xl md:text-2xl lg:text-3xl font-light mb-8 text-yellow-700">
                 {activeSlide.subtitle}
               </p>
               <p className="text-lg md:text-xl mb-12 max-w-3xl mx-auto leading-relaxed text-gray-700">
@@ -88,7 +88,7 @@ export default function HeroCarouselControls({ slides, autoPlayMs }: HeroCarouse
                 </Link>
                 <Link
                   href={activeSlide.cta.secondary.href}
-                  className="border-2 border-yellow-500 text-yellow-600 hover:bg-yellow-500 hover:text-black px-8 py-4 rounded-lg text-lg font-semibold transition-all duration-300 transform hover:scale-105"
+                  className="border-2 border-yellow-500 text-yellow-700 hover:bg-yellow-500 hover:text-black px-8 py-4 rounded-lg text-lg font-semibold transition-all duration-300 transform hover:scale-105"
                 >
                   {getDescriptiveCtaText(activeSlide.cta.secondary.text, activeSlide.cta.secondary.href, activeSlide.title)}
                 </Link>

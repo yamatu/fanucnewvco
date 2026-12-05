@@ -84,7 +84,7 @@ export function WorkshopSection({ content }: Props) {
                 aria-selected={activeTab === index}
                 className={`px-6 py-3 font-medium text-sm md:text-base transition-colors duration-300 border-b-2 ${
                   activeTab === index
-                    ? 'border-yellow-600 text-yellow-600'
+                    ? 'border-yellow-600 text-yellow-700'
                     : 'border-transparent text-gray-600 hover:text-yellow-600'
                 }`}
               >
@@ -179,8 +179,8 @@ export function WorkshopSection({ content }: Props) {
             {(data.statsBlock?.items || []).slice(0, 3).map((item: any, idx: number) => (
               <div key={idx}>
                 <div className="text-4xl md:text-5xl font-bold mb-2">{item.value}</div>
-                <div className="text-yellow-800 text-lg">{item.title}</div>
-                <div className="text-yellow-900 text-sm mt-1">{item.subtitle}</div>
+                <div className="text-gray-900 text-lg">{item.title}</div>
+                <div className="text-gray-900 text-sm mt-1">{item.subtitle}</div>
               </div>
             ))}
           </div>
@@ -189,7 +189,7 @@ export function WorkshopSection({ content }: Props) {
             <h3 className="text-2xl font-bold mb-4">
               {data.statsBlock?.ctaTitle || DEFAULT_WORKSHOP_SECTION_DATA.statsBlock.ctaTitle}
             </h3>
-            <p className="text-yellow-900 mb-6 max-w-2xl mx-auto">
+            <p className="text-gray-900 mb-6 max-w-2xl mx-auto">
               {data.statsBlock?.ctaDescription || DEFAULT_WORKSHOP_SECTION_DATA.statsBlock.ctaDescription}
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">

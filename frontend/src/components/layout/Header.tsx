@@ -292,10 +292,13 @@ export function Header() {
             {/* Search */}
             <div className="relative" ref={searchDropdownRef}>
               <button
+                type="button"
                 onClick={() => setSearchOpen(!searchOpen)}
                 className="p-2 text-gray-600 hover:text-yellow-600 transition-colors"
+                aria-label={searchOpen ? 'Close product search' : 'Search products'}
+                aria-expanded={searchOpen}
               >
-                <MagnifyingGlassIcon className="h-6 w-6" />
+                <MagnifyingGlassIcon className="h-6 w-6" aria-hidden="true" />
               </button>
 
               {searchOpen && (
@@ -305,6 +308,7 @@ export function Header() {
                       <input
                         type="text"
                         placeholder="Search products..."
+                        aria-label="Search products"
                         value={searchQuery}
                         onChange={(e) => handleSearchInput(e.target.value)}
                         className="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-l-md focus:outline-none focus:ring-2 focus:ring-yellow-500"
@@ -325,10 +329,12 @@ export function Header() {
 
             {/* Cart */}
             <button
+              type="button"
               onClick={toggleCart}
               className="relative p-2 text-gray-600 hover:text-yellow-600 transition-colors"
+              aria-label={itemCount > 0 ? `Shopping cart, ${itemCount} item${itemCount === 1 ? '' : 's'}` : 'Shopping cart'}
             >
-              <ShoppingCartIcon className="h-6 w-6" />
+              <ShoppingCartIcon className="h-6 w-6" aria-hidden="true" />
               {itemCount > 0 && (
                 <span className="absolute -top-1 -right-1 bg-yellow-500 text-black text-xs rounded-full h-5 w-5 flex items-center justify-center font-semibold">
                   {itemCount}
@@ -342,8 +348,10 @@ export function Header() {
                 <button
                   onClick={() => setUserMenuOpen(!userMenuOpen)}
                   className="flex items-center space-x-2 p-2 text-gray-600 hover:text-yellow-600 transition-colors"
+                  aria-label="Account menu"
+                  aria-expanded={userMenuOpen}
                 >
-                  <UserCircleIcon className="h-6 w-6" />
+                  <UserCircleIcon className="h-6 w-6" aria-hidden="true" />
                   <span className="hidden md:inline text-sm font-medium">{customer.full_name}</span>
                 </button>
 
@@ -397,7 +405,7 @@ export function Header() {
                 </Link>
                 <Link prefetch={false}
                   href="/register"
-                  className="px-3 py-2 text-sm font-medium text-white bg-yellow-500 rounded-md hover:bg-yellow-600 transition-colors"
+                  className="px-3 py-2 text-sm font-medium text-black bg-yellow-500 rounded-md hover:bg-yellow-600 transition-colors"
                 >
                   Register
                 </Link>
@@ -415,6 +423,8 @@ export function Header() {
               type="button"
               className="lg:hidden p-2 text-gray-600 hover:text-yellow-600"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={mobileMenuOpen}
             >
               {mobileMenuOpen ? (
                 <XMarkIcon className="h-6 w-6" />
@@ -452,6 +462,7 @@ export function Header() {
                 <input
                   type="text"
                   placeholder="Search products..."
+                  aria-label="Search products"
                   value={searchQuery}
                   onChange={(e) => handleSearchInput(e.target.value)}
                   className="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-l-md focus:outline-none focus:ring-2 focus:ring-yellow-500"

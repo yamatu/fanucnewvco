@@ -21,6 +21,7 @@ const SEARCH_ENGINE_BOTS = [
   'telegrambot',
   // AI search engine bots
   'gptbot',
+  'oai-searchbot',
   'chatgpt-user',
   'perplexitybot',
   'claudebot',

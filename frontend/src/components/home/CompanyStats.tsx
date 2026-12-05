@@ -90,7 +90,7 @@ export function CompanyStats({ content }: Props) {
                 <div className="text-center">
                   <div className="text-xl sm:text-3xl lg:text-4xl font-bold text-gray-900 mb-1 sm:mb-2 break-words">
                     <span>{Number(stat.value).toLocaleString('en-US')}</span>
-                    <span className={`${stat.color} text-base sm:text-lg align-top ml-1`}>{stat.suffix}</span>
+                    <span className={`${stat.color === 'text-yellow-600' ? 'text-yellow-700' : stat.color} text-base sm:text-lg align-top ml-1`}>{stat.suffix}</span>
                   </div>
                   
                   <h3 className="text-sm sm:text-base font-semibold text-gray-900 mb-1 sm:mb-2 leading-snug">
@@ -124,7 +124,7 @@ export function CompanyStats({ content }: Props) {
               </a>
               <a
                 href={data.ctaSecondary?.href || '/products'}
-                className="border-2 border-yellow-500 text-yellow-600 hover:bg-yellow-500 hover:text-black px-8 py-3 rounded-lg font-semibold transition-colors duration-300"
+                className="border-2 border-yellow-500 text-yellow-700 hover:bg-yellow-500 hover:text-black px-8 py-3 rounded-lg font-semibold transition-colors duration-300"
               >
                 {data.ctaSecondary?.text || 'Browse Products'}
               </a>

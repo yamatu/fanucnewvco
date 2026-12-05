@@ -51,7 +51,7 @@ export function categoryFiltersFromParams(
     page_size: normalizeCategoryPageSize(get('page_size') ?? undefined),
     category_id: String(categoryId),
     include_descendants: 'true',
-    sort_by: sortBy === 'name' || sortBy === 'price' || sortBy === 'updated_at' ? sortBy : 'created_at',
+    sort_by: sortBy === 'name' || sortBy === 'price' || sortBy === 'updated_at' || sortBy === 'stock_quantity' || sortBy === 'is_featured' ? sortBy : 'created_at',
     sort_dir: get('sort_dir') === 'asc' ? 'asc' : 'desc',
     min_price: get('min_price') || '',
     max_price: get('max_price') || '',

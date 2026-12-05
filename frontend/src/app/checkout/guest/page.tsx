@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'react-hot-toast';
 import Link from 'next/link';
 
-import { useCart } from '@/store/cart.store';
+import { useCart, useCartStore } from '@/store/cart.store';
 import { OrderService, OrderCreateRequest } from '@/services/order.service';
 import { ShippingRateService } from '@/services/shipping-rate.service';
 import Layout from '@/components/layout/Layout';
@@ -42,6 +42,12 @@ interface GuestCheckoutForm {
 export default function GuestCheckoutPage() {
   const router = useRouter();
   const { items, total, clearCart } = useCart();
+  const [cartReady, setCartReady] = useState(false);
+  useEffect(() => {
+    const stop = useCartStore.persist.onFinishHydration(() => setCartReady(true));
+    setCartReady(useCartStore.persist.hasHydrated());
+    return stop;
+  }, []);
   const [isProcessing, setIsProcessing] = useState(false);
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null);
   const [step, setStep] = useState<'form' | 'payment' | 'success'>('form');
@@ -50,6 +56,8 @@ export default function GuestCheckoutPage() {
   const [shippingCountries, setShippingCountries] = useState<Array<{ country_code: string; country_name: string; currency: string }>>([]);
   const [freeShippingCodes, setFreeShippingCodes] = useState<string[]>([]);
   const [shippingFee, setShippingFee] = useState(0);
+  const [shippingRetry, setShippingRetry] = useState(0);
+  const [shippingStatus, setShippingStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
 
   const {
     register,
@@ -107,7 +115,10 @@ export default function GuestCheckoutPage() {
   }, [setValue]);
 
   const shippingCountry = watch('shipping_country');
-  const totalWeightKg = items.reduce((sum, it) => sum + (Number((it.product as any).weight || 0) * Number(it.quantity || 0)), 0);
+  const totalWeightKg = items.reduce((sum, item) => {
+    const weight = Number(item.product.weight);
+    return sum + (Number.isFinite(weight) && weight > 0 ? weight : 0.5) * item.quantity;
+  }, 0);
 
   // Fetch shipping countries
   useEffect(() => {
@@ -119,7 +130,7 @@ export default function GuestCheckoutPage() {
           ShippingRateService.publicFreeShippingCountries().catch(() => []),
         ]);
         if (!alive) return;
-        setShippingCountries(countries as any);
+        setShippingCountries(countries);
         setFreeShippingCodes(freeCountries.map((c) => c.country_code));
       } catch {
         if (alive) setShippingCountries([]);
@@ -132,24 +143,27 @@ export default function GuestCheckoutPage() {
   useEffect(() => {
     let alive = true;
     (async () => {
-      if (!shippingCountry) { setShippingFee(0); return; }
-      if (freeShippingCodes.includes(shippingCountry)) { setShippingFee(0); return; }
+      if (!shippingCountry) { setShippingFee(0); setShippingStatus('idle'); return; }
+      if (freeShippingCodes.includes(shippingCountry)) { setShippingFee(0); setShippingStatus('ready'); return; }
+      setShippingStatus('loading');
       try {
         const q = await ShippingRateService.quote(shippingCountry, totalWeightKg || 0.5);
-        if (alive) setShippingFee(Number(q.shipping_fee || 0));
+        const fee = Number(q.shipping_fee);
+        if (!Number.isFinite(fee) || fee < 0) throw new Error('Invalid shipping quote');
+        if (alive) { setShippingFee(fee); setShippingStatus('ready'); }
       } catch {
-        if (alive) setShippingFee(0);
+        if (alive) setShippingStatus('error');
       }
     })();
     return () => { alive = false; };
-  }, [shippingCountry, totalWeightKg, freeShippingCodes]);
+  }, [shippingCountry, totalWeightKg, freeShippingCodes, shippingRetry]);
 
   // Redirect if cart is empty
   useEffect(() => {
-    if (items.length === 0 && step !== 'success') {
+    if (cartReady && items.length === 0 && step !== 'success') {
       router.push('/products');
     }
-  }, [items, router, step]);
+  }, [cartReady, items, router, step]);
 
   // Sync billing from shipping
   const watchedShipAddr = watch('shipping_address');
@@ -168,6 +182,10 @@ export default function GuestCheckoutPage() {
   }, [sameAsShipping, watchedShipAddr, watchedShipCity, watchedShipState, watchedShipZip, shippingCountry, setValue]);
 
   const onSubmit = async (data: GuestCheckoutForm) => {
+    if (shippingStatus !== 'ready') {
+      toast.error('A shipping quote is required. Please select your country again or contact support.');
+      return;
+    }
     setIsProcessing(true);
     try {
       const billingParts = [
@@ -202,14 +220,14 @@ export default function GuestCheckoutPage() {
       setCurrentOrder(order);
       setStep('payment');
       toast.success('Order created! Please complete payment.');
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to create order');
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : 'Failed to create order');
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const handlePaymentSuccess = async (paymentData: any) => {
+  const handlePaymentSuccess = async (paymentData: unknown) => {
     if (!currentOrder) return;
     setIsProcessing(true);
     try {
@@ -220,14 +238,14 @@ export default function GuestCheckoutPage() {
       setStep('success');
       clearCart();
       toast.success('Payment completed successfully!');
-    } catch (error: any) {
-      toast.error(error.message || 'Payment processing failed');
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : 'Payment processing failed');
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const handlePaymentError = (error: any) => {
+  const handlePaymentError = (error: unknown) => {
     console.error('Payment error:', error);
     toast.error('Payment failed. Please try again.');
   };
@@ -235,7 +253,7 @@ export default function GuestCheckoutPage() {
   const isFreeShipping = freeShippingCodes.includes(shippingCountry);
   const grandTotal = total + (isFreeShipping ? 0 : shippingFee);
 
-  if (items.length === 0 && step !== 'success') return null;
+  if (!cartReady || (items.length === 0 && step !== 'success')) return null;
 
   return (
     <Layout>
@@ -449,7 +467,9 @@ export default function GuestCheckoutPage() {
                           isFreeShipping ? (
                             <span className="text-green-600 font-medium">Free</span>
                           ) : (
-                            <span>{formatCurrency(shippingFee)}</span>
+                            <span>{shippingStatus === 'loading' ? 'Calculating…' : shippingStatus === 'error' ? (
+                              <button type="button" onClick={() => setShippingRetry((value) => value + 1)} className="text-red-700 underline">Quote unavailable · Retry</button>
+                            ) : formatCurrency(shippingFee)}</span>
                           )
                         ) : (
                           <span className="text-gray-400 text-xs">Select country</span>
@@ -457,12 +477,12 @@ export default function GuestCheckoutPage() {
                       </div>
                       <div className="flex justify-between text-base font-semibold border-t pt-2">
                         <span>Total</span>
-                        <span className="text-yellow-700">{formatCurrency(grandTotal)}</span>
+                        <span className="text-yellow-700">{shippingStatus === 'ready' ? formatCurrency(grandTotal) : 'Awaiting shipping quote'}</span>
                       </div>
                     </div>
                     <button
                       type="submit"
-                      disabled={isProcessing}
+                      disabled={isProcessing || shippingStatus !== 'ready'}
                       className="w-full mt-6 bg-yellow-500 text-black py-3 px-4 rounded-md font-semibold hover:bg-yellow-600 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isProcessing ? 'Processing...' : 'Place Order & Pay'}

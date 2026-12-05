@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { isAxiosError } from 'axios';
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
@@ -352,8 +353,8 @@ export default async function CategoryPathPage({ params, searchParams }: Categor
   let resolved: { category: Category; breadcrumb: Category[] } | null = null;
   try {
     resolved = await CategoryService.getCategoryByPath(path);
-  } catch {
-    resolved = null;
+  } catch (error) {
+    if (!isAxiosError(error) || error.response?.status !== 404) throw error;
   }
 
   if (!resolved?.category) {
@@ -381,17 +382,12 @@ export default async function CategoryPathPage({ params, searchParams }: Categor
 
   // Server-render the first page of products so crawlers without JS execution
   // receive real product links and ItemList structured data.
-  let initialPage: PaginationResponse<Product> | undefined;
-  try {
-    const listingFilters = categoryFiltersFromParams(resolved.category.id, searchParamsResolved);
-    const listed = await ProductService.getProducts(listingFilters);
-    initialPage = {
-      ...listed,
-      data: (listed.data || []).map(toSlimListingProduct),
-    };
-  } catch {
-    initialPage = undefined;
-  }
+  const listingFilters = categoryFiltersFromParams(resolved.category.id, searchParamsResolved);
+  const listed = await ProductService.getProducts(listingFilters);
+  const initialPage: PaginationResponse<Product> = {
+    ...listed,
+    data: (listed.data || []).map(toSlimListingProduct),
+  };
 
   const productCount =
     typeof matchedTreeNode?.product_count === 'number'

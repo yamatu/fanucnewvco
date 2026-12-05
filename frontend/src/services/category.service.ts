@@ -89,6 +89,10 @@ export class CategoryService {
     } catch (error: any) {
       console.error('❌ CategoryService.getCategories error:', error);
 
+      // Server-rendered pages and sitemaps must propagate outages, rather
+      // than publishing invented category links as successful responses.
+      if (typeof window === 'undefined') throw error;
+
       // Check if it's a network error (backend not running) or timeout
       if (error.code === 'ECONNREFUSED' ||
           error.code === 'ECONNABORTED' ||

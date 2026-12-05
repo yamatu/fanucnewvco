@@ -2,6 +2,7 @@ import { Metadata } from 'next';
 import { getSiteUrl } from '@/lib/url';
 import { getArticleBySlug } from '@/services/news.server';
 import ArticleDetailClient from './ArticleDetailClient';
+import MarkdownContent from '@/components/MarkdownContent';
 
 // ISR: the backend revalidates the article path and the 'news' tag on change.
 export const revalidate = 900;
@@ -126,7 +127,10 @@ export default async function ArticlePage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbData).replace(/</g, '\\u003c') }}
       />
-      <ArticleDetailClient article={article} />
+      <ArticleDetailClient
+        article={article}
+        body={<MarkdownContent content={article.content} className="max-w-none text-lg" />}
+      />
     </>
   );
 }

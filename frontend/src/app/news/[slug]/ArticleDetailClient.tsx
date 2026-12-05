@@ -1,9 +1,9 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { CalendarDaysIcon, EyeIcon, ArrowLeftIcon, UserIcon } from '@heroicons/react/24/outline';
 import Layout from '@/components/layout/Layout';
-import MarkdownContent from '@/components/MarkdownContent';
 import type { Article } from '@/types';
 
 
@@ -12,7 +12,9 @@ function estimateReadTime(content: string): number {
   return Math.max(1, Math.ceil(words / 200));
 }
 
-export default function ArticleDetailClient({ article }: { article: Article }) {
+// `body` is the article Markdown rendered on the server (see page.tsx), so
+// react-markdown/remark never ship to the browser.
+export default function ArticleDetailClient({ article, body }: { article: Article; body: ReactNode }) {
   const readTime = estimateReadTime(article.content);
 
   return (
@@ -81,7 +83,7 @@ export default function ArticleDetailClient({ article }: { article: Article }) {
 
           {/* Article Content */}
           <article className="py-8 sm:py-10">
-            <MarkdownContent content={article.content} className="max-w-none text-lg" />
+            {body}
           </article>
 
           {/* Back to News */}

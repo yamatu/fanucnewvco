@@ -67,7 +67,7 @@ function buildCategoryRedirectPath(category: CategoryNode | null, params: PageSe
   if (!categoryPath) return null;
 
   const redirectParams = new URLSearchParams();
-  const passthroughKeys = ['page', 'page_size', 'sort_by', 'sort_order', 'min_price', 'max_price'];
+  const passthroughKeys = ['brand', 'sort_dir', 'page', 'page_size', 'sort_by', 'sort_order', 'min_price', 'max_price'];
 
   for (const key of passthroughKeys) {
     const value = getFirstParamValue(params[key]);
@@ -123,7 +123,7 @@ export async function generateMetadata({ searchParams }: {
   let description = 'Browse 150,000+ CNC drive, servo motor, power supply and industrial automation spare parts from FANUC, Mitsubishi, Yaskawa, Siemens, ABB and 20+ brands. 12-month warranty and worldwide shipping since 2005.';
   const baseUrl = getSiteUrl();
 
-  if (categoryParam && !hasSearch) {
+  if (categoryParam && !hasSearch && !getFirstParamValue(params.brand)) {
     const category = await resolveCategory(categoryParam);
     const categoryPath = getCategoryPath(category);
 
@@ -186,7 +186,19 @@ export async function generateMetadata({ searchParams }: {
 async function getServerSideData(searchParams: PageSearchParams): Promise<ProductsPageServerData> {
   const categoryId = getFirstParamValue(searchParams.category_id) || getFirstParamValue(searchParams.category);
   const search = getFirstParamValue(searchParams.search);
-  const page = parseInt(getFirstParamValue(searchParams.page) || '1', 10);
+  const rawPage = Number(getFirstParamValue(searchParams.page) || '1');
+  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
+  const rawPageSize = Number(getFirstParamValue(searchParams.page_size) || '12');
+  const pageSize = Number.isSafeInteger(rawPageSize) && rawPageSize > 0 ? Math.min(rawPageSize, 100) : 12;
+  const sortBy = getFirstParamValue(searchParams.sort_by) || 'created_at';
+  const allowedSorts = ['created_at', 'updated_at', 'price', 'name', 'stock_quantity', 'is_featured'] as const;
+  const sortColumn = allowedSorts.find((value) => value === sortBy) || 'created_at';
+  const sortDirection = (getFirstParamValue(searchParams.sort_dir) || getFirstParamValue(searchParams.sort_order)) === 'asc' ? 'asc' : 'desc';
+  const priceValue = (key: string) => {
+    const raw = getFirstParamValue(searchParams[key]);
+    const value = Number(raw);
+    return raw && Number.isFinite(value) && value >= 0 ? value : undefined;
+  };
 
   try {
     // Fetch products and categories in parallel to reduce TTFB
@@ -197,11 +209,18 @@ async function getServerSideData(searchParams: PageSearchParams): Promise<Produc
         include_descendants: categoryId ? 'true' : undefined,
         is_active: 'true',
         page,
-        page_size: 12,
+        page_size: pageSize,
+        brand: getFirstParamValue(searchParams.brand),
+        min_price: priceValue('min_price'),
+        max_price: priceValue('max_price'),
+        sort_by: sortColumn,
+        sort_dir: sortDirection,
       }),
       CategoryService.getCategories(),
     ]);
 
+    const lastPage = Math.max(1, Math.ceil((productsData.total || 0) / pageSize));
+    if (page > lastPage) return getServerSideData({ ...searchParams, page: String(lastPage) });
     const parsedCategoryId = categoryId ? Number.parseInt(categoryId, 10) : null;
     const { tree: compactCategories, totalRootCount } = buildCompactSidebarTree(
       categories || [],
@@ -211,7 +230,7 @@ async function getServerSideData(searchParams: PageSearchParams): Promise<Produc
 
     return {
       products: (productsData.data || []).map(toSlimListingProduct),
-      totalPages: Math.ceil((productsData.total || 0) / 12),
+      totalPages: Math.ceil((productsData.total || 0) / pageSize),
       total: productsData.total || 0,
       categories: compactCategories,
       totalCategoryRoots: totalRootCount,
@@ -221,17 +240,7 @@ async function getServerSideData(searchParams: PageSearchParams): Promise<Produc
     };
   } catch (error) {
     console.error('Failed to fetch server-side data:', error);
-    // Return mock data as fallback
-    return {
-      products: [],
-      totalPages: 1,
-      total: 0,
-      categories: [],
-      totalCategoryRoots: 0,
-      currentPage: 1,
-      selectedCategory: '',
-      searchQuery: '',
-    };
+    throw error;
   }
 }
 
@@ -249,7 +258,7 @@ export default async function ProductsPage({
   const categoryParam = getFirstParamValue(params.category_id) || getFirstParamValue(params.category);
   const hasSearch = !!getFirstParamValue(params.search);
 
-  if (categoryParam && !hasSearch) {
+  if (categoryParam && !hasSearch && !getFirstParamValue(params.brand)) {
     const category = await resolveCategory(categoryParam);
     const redirectPath = buildCategoryRedirectPath(category, params);
 
@@ -259,6 +268,16 @@ export default async function ProductsPage({
   }
 
   const serverData = await getServerSideData(params);
+  const requestedPage = getFirstParamValue(params.page);
+  if (requestedPage && requestedPage !== String(serverData.currentPage)) {
+    const normalized = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      const first = getFirstParamValue(value);
+      if (first && key !== 'page') normalized.set(key, first);
+    }
+    if (serverData.currentPage > 1) normalized.set('page', String(serverData.currentPage));
+    permanentRedirect(`/products${normalized.size ? `?${normalized}` : ''}`);
+  }
 
   // Generate CollectionPage + lightweight ItemList structured data (avoid
   // emitting invalid zero-price Offer/Product nodes on catalogue listing pages).
@@ -321,7 +340,6 @@ export default async function ProductsPage({
       }>
         <ProductsPageClient
           initialData={serverData}
-          searchParams={params}
         />
       </Suspense>
     </>

@@ -110,7 +110,7 @@ export function ServicesSection({ content }: Props) {
 
                   <Link
                     href={service.href || '/contact'}
-                    className="text-yellow-600 hover:text-yellow-700 font-semibold text-sm flex items-center group-hover:translate-x-2 transition-transform duration-300"
+                    className="text-yellow-700 hover:text-yellow-800 font-semibold text-sm flex items-center group-hover:translate-x-2 transition-transform duration-300"
                   >
                     Explore {service.title}
                     <svg className="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -166,7 +166,7 @@ export function ServicesSection({ content }: Props) {
               <h3 className="text-2xl md:text-3xl font-bold mb-4">
                 {data.ctaTitle}
               </h3>
-              <p className="text-yellow-900 mb-8 text-lg">
+              <p className="text-gray-900 mb-8 text-lg">
                 {data.ctaDescription}
               </p>
 
@@ -193,7 +193,7 @@ export function ServicesSection({ content }: Props) {
                 {(data.ctaBadges || []).slice(0, 3).map((txt, idx) => {
                   const Icon = idx === 0 ? ClockIcon : idx === 1 ? GlobeAltIcon : ShieldCheckIcon;
                   return (
-                    <div key={idx} className="flex items-center text-yellow-900">
+                    <div key={idx} className="flex items-center text-gray-900">
                       <Icon className="h-5 w-5 mr-2" />
                       <span>{txt}</span>
                     </div>

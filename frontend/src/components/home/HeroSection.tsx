@@ -51,7 +51,7 @@ export function HeroSection({ content }: Props) {
     alt: initialSlide.title,
     width: 1920,
     height: 1080,
-    quality: 70,
+    quality: 50,
     sizes: '100vw',
     priority: true,
     fetchPriority: 'high',
@@ -80,7 +80,7 @@ export function HeroSection({ content }: Props) {
               {initialSlide.title}
             </h1>
 
-            <p className="text-xl md:text-2xl lg:text-3xl font-light mb-8 text-yellow-600">
+            <p className="text-xl md:text-2xl lg:text-3xl font-light mb-8 text-yellow-700">
               {initialSlide.subtitle}
             </p>
 
@@ -98,7 +98,7 @@ export function HeroSection({ content }: Props) {
 
               <Link
                 href={initialSlide.cta.secondary.href}
-                className="border-2 border-yellow-500 text-yellow-600 hover:bg-yellow-500 hover:text-black px-8 py-4 rounded-lg text-lg font-semibold transition-all duration-300 transform hover:scale-105"
+                className="border-2 border-yellow-500 text-yellow-700 hover:bg-yellow-500 hover:text-black px-8 py-4 rounded-lg text-lg font-semibold transition-all duration-300 transform hover:scale-105"
               >
                 {getDescriptiveCtaText(initialSlide.cta.secondary.text, initialSlide.cta.secondary.href, initialSlide.title)}
               </Link>

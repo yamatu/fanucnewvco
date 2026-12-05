@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
@@ -25,29 +25,35 @@ import {
   toProductPathId,
 } from '@/lib/utils';
 import { buildSemanticProductName } from '@/lib/product-seo';
+import type { Product, CategoryNavigationNode } from '@/types';
 import { useCartStore } from '@/store/cart.store';
 import { buildQuoteProductContext, useQuoteModalStore } from '@/store/quote-modal.store';
 
 interface ProductsPageClientProps {
   initialData: {
-    products: any[];
+    products: Product[];
     totalPages: number;
     total: number;
-    categories: any[];
+    categories: CategoryNavigationNode[];
     totalCategoryRoots?: number;
     currentPage: number;
     selectedCategory: string;
     searchQuery: string;
   };
-  searchParams: { [key: string]: string | string[] | undefined };
 }
 
-export default function ProductsPageClient({ initialData, searchParams }: ProductsPageClientProps) {
+export default function ProductsPageClient({ initialData }: ProductsPageClientProps) {
   const router = useRouter();
+  const urlParams = useSearchParams();
+  const sortColumn = urlParams.get('sort_by') || 'created_at';
+  const sortDirection = urlParams.get('sort_dir') || urlParams.get('sort_order') || 'desc';
+  const sortBy = sortColumn === 'price' ? `price_${sortDirection}`
+    : sortColumn === 'name' ? (sortDirection === 'desc' ? 'name_desc' : 'name')
+    : sortColumn === 'stock_quantity' ? 'stock_desc'
+    : sortColumn === 'is_featured' ? 'featured' : 'created_at';
 
   const [searchQuery, setSearchQuery] = useState(initialData.searchQuery);
   const [selectedCategory, setSelectedCategory] = useState(initialData.selectedCategory);
-  const [sortBy, setSortBy] = useState('name');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   const [currentPage, setCurrentPage] = useState(initialData.currentPage);
@@ -60,50 +66,39 @@ export default function ProductsPageClient({ initialData, searchParams }: Produc
     setCurrentPage(initialData.currentPage);
   }, [initialData.currentPage]);
 
-  // Client-side sorting only (filtering is done server-side)
-  const sortedProducts = [...initialData.products].sort((a: any, b: any) => {
-    switch (sortBy) {
-      case 'name_desc':
-        return b.name.localeCompare(a.name);
-      case 'price_asc': {
-        const aPriced = hasProductPrice(a);
-        const bPriced = hasProductPrice(b);
-        if (aPriced && !bPriced) return -1;
-        if (!aPriced && bPriced) return 1;
-        return (Number(a.price) || 0) - (Number(b.price) || 0);
-      }
-      case 'price_desc': {
-        const aPriced = hasProductPrice(a);
-        const bPriced = hasProductPrice(b);
-        if (aPriced && !bPriced) return -1;
-        if (!aPriced && bPriced) return 1;
-        return (Number(b.price) || 0) - (Number(a.price) || 0);
-      }
-      case 'created_at':
-        return new Date(b.created_at || b.updated_at).getTime() - new Date(a.created_at || a.updated_at).getTime();
-      case 'stock_desc':
-        return (b.stock_quantity || 0) - (a.stock_quantity || 0);
-      case 'featured':
-        // Featured products first, then by name
-        if (a.is_featured && !b.is_featured) return -1;
-        if (!a.is_featured && b.is_featured) return 1;
-        return a.name.localeCompare(b.name);
-      case 'name':
-      default:
-        return a.name.localeCompare(b.name);
-    }
-  });
+  const sortedProducts = initialData.products;
+
+  useEffect(() => {
+    setSearchQuery(initialData.searchQuery);
+    setSelectedCategory(initialData.selectedCategory);
+  }, [initialData.searchQuery, initialData.selectedCategory]);
+
+  const handleSortChange = (value: string) => {
+    const params = new URLSearchParams(urlParams.toString());
+    const sorts: Record<string, [string, string]> = {
+      name: ['name', 'asc'], name_desc: ['name', 'desc'],
+      price_asc: ['price', 'asc'], price_desc: ['price', 'desc'],
+      stock_desc: ['stock_quantity', 'desc'], featured: ['is_featured', 'desc'],
+      created_at: ['created_at', 'desc'],
+    };
+    const [column, direction] = sorts[value] || sorts.created_at;
+    params.set('sort_by', column);
+    params.set('sort_dir', direction);
+    params.delete('sort_order');
+    params.delete('page');
+    router.push(`/products?${params}`, { scroll: false });
+  };
 
   // Use server-side pagination data
   const totalPages = initialData.totalPages;
   const totalProducts = initialData.total;
 
-  const handleAddToCart = (product: any) => {
+  const handleAddToCart = (product: Product) => {
     if (!hasProductPrice(product)) return;
     addItem(product, 1);
   };
 
-  const handleOpenQuote = (product: any, semanticName: string) => {
+  const handleOpenQuote = (product: Product, semanticName: string) => {
     openQuoteModal(
       buildQuoteProductContext(product, {
         name: semanticName,
@@ -122,34 +117,32 @@ export default function ProductsPageClient({ initialData, searchParams }: Produc
   const clearAllFilters = () => {
     setSearchQuery('');
     setSelectedCategory('');
-    setSortBy('name');
     setCurrentPage(1);
 
     // Update URL
     router.push('/products');
   };
 
-  // Handle search with debounce and URL update
+  // Search and category updates preserve all other filters and reset pagination.
   useEffect(() => {
+    if (searchQuery === initialData.searchQuery && selectedCategory === initialData.selectedCategory) return;
     const timer = setTimeout(() => {
-      const params = new URLSearchParams();
-      if (searchQuery) params.set('search', searchQuery);
+      const params = new URLSearchParams(urlParams.toString());
+      params.delete('page');
+      params.delete('category');
+      if (searchQuery.trim()) params.set('search', searchQuery.trim());
+      else params.delete('search');
       if (selectedCategory) {
         params.set('category_id', selectedCategory);
         params.set('include_descendants', 'true');
+      } else {
+        params.delete('category_id');
+        params.delete('include_descendants');
       }
-      if (currentPage > 1) {
-        params.set('page', String(currentPage));
-      }
-
-      const newUrl = `/products${params.toString() ? '?' + params.toString() : ''}`;
-      if (newUrl !== window.location.pathname + window.location.search) {
-        router.push(newUrl, { scroll: false });
-      }
+      router.push(`/products${params.size ? `?${params}` : ''}`, { scroll: false });
     }, 500);
-
     return () => clearTimeout(timer);
-  }, [searchQuery, selectedCategory, currentPage, router]);
+  }, [searchQuery, selectedCategory, initialData.searchQuery, initialData.selectedCategory, urlParams, router]);
 
   // Handle category change
   const handleCategoryChange = (categoryId: string) => {
@@ -163,12 +156,8 @@ export default function ProductsPageClient({ initialData, searchParams }: Produc
 
   // Build crawlable href for pagination links
   const getPageHref = (page: number) => {
-    const params = new URLSearchParams();
-    if (searchQuery) params.set('search', searchQuery);
-    if (selectedCategory) {
-      params.set('category_id', selectedCategory);
-      params.set('include_descendants', 'true');
-    }
+    const params = new URLSearchParams(urlParams.toString());
+    params.delete('page');
     if (page > 1) params.set('page', page.toString());
     const qs = params.toString();
     return `/products${qs ? `?${qs}` : ''}`;
@@ -241,7 +230,7 @@ export default function ProductsPageClient({ initialData, searchParams }: Produc
               <div className="bg-white rounded-lg shadow p-6">
                 <h3 className="text-lg font-medium text-gray-900 mb-4">Categories</h3>
                 <CategoryFilterTree
-                  tree={initialData.categories as any}
+                  tree={initialData.categories}
                   selectedCategoryId={selectedCategory ? Number(selectedCategory) : null}
                   onSelectCategory={(id) => handleCategoryChange(id ? String(id) : '')}
                   totalRootCount={initialData.totalCategoryRoots}
@@ -301,7 +290,7 @@ export default function ProductsPageClient({ initialData, searchParams }: Produc
                       {/* Sort */}
                       <select
                         value={sortBy}
-                        onChange={(e) => setSortBy(e.target.value)}
+                        onChange={(e) => handleSortChange(e.target.value)}
                         className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-yellow-500 focus:border-yellow-500"
                       >
                         <option value="name">Sort by Name (A-Z)</option>
@@ -336,7 +325,7 @@ export default function ProductsPageClient({ initialData, searchParams }: Produc
               {/* Products Grid/List */}
               {viewMode === 'grid' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {sortedProducts.map((product: any) => {
+                  {sortedProducts.map((product: Product) => {
                     const priced = hasProductPrice(product);
                     const productHref = `/products/${toProductPathId(product.sku)}`;
                     const semanticName = buildSemanticProductName(product);
@@ -456,7 +445,7 @@ export default function ProductsPageClient({ initialData, searchParams }: Produc
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {sortedProducts.map((product: any) => {
+                  {sortedProducts.map((product: Product) => {
                     const priced = hasProductPrice(product);
                     const productHref = `/products/${toProductPathId(product.sku)}`;
                     const semanticName = buildSemanticProductName(product);

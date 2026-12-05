@@ -66,6 +66,9 @@ const nextConfig: NextConfig = {
   // Do not advertise the framework via the X-Powered-By response header.
   poweredByHeader: false,
 
+  // Note: experimental.inlineCss was evaluated and rejected: Next 15 embeds the
+  // CSS both in <style> and in the RSC payload, so every HTML response grew
+  // from ~30 KB to ~72 KB gzip while the stylesheet is cacheable on its own.
   ...(buildWorkerCount
     ? {
         experimental: {
@@ -223,7 +226,8 @@ const nextConfig: NextConfig = {
       },
       // Short cache for main pages
       {
-        source: '/((?!api|_next|products|sitemap|homepage-preview).*)',
+        // /images/* is excluded so its long-lived cache rule above is not overridden.
+        source: '/((?!api|_next|products|sitemap|homepage-preview|images/).*)',
         headers: [
           { key: 'Cache-Control', value: 'public, max-age=300, s-maxage=300, stale-while-revalidate=86400' },
         ],

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback, useMemo, useId } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, useId, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -29,7 +30,8 @@ import type { MerchantShippingQuoteItem } from '@/services/shipping.server';
 import { queryKeys } from '@/lib/react-query';
 import { formatCurrency, getDefaultProductImageWithSku, getProductImageUrl, isDefaultProductImageUrl, withDefaultImageWidth, hasProductPrice, toProductPathId } from '@/lib/utils';
 import { buildQuoteProductContext, useQuoteModalStore } from '@/store/quote-modal.store';
-import { stripDuplicateGeneratedSections } from '@/lib/product-description';
+import { descriptionParameterKeys, normalizeDescriptionParameterKey } from '@/lib/product-description-parameters';
+import { buildDisplayedProductDescription, descriptionFingerprint } from '@/lib/product-description-display';
 import {
   buildProductFaqs,
   customCompatibilityInfo,
@@ -44,6 +46,11 @@ import { buildSemanticProductName } from '@/lib/product-seo';
 import { useCartStore } from '@/store/cart.store';
 import { useRouter } from 'next/navigation';
 
+// The server normally passes the description already rendered from Markdown,
+// so react-markdown stays out of the page bundle. This lazy chunk is only
+// fetched if the client ends up showing a description the server did not render.
+const MarkdownContent = dynamic(() => import('@/components/MarkdownContent'));
+
 interface ProductDetailClientProps {
   productSku: string;
   initialProduct?: Product;
@@ -57,6 +64,9 @@ interface ProductDetailClientProps {
   siteUrl?: string;
   merchantShippingQuotes?: MerchantShippingQuoteItem[];
   referenceDate?: string;
+  // Server-rendered Markdown description and the fingerprint of its source text.
+  renderedDescription?: ReactNode;
+  renderedDescriptionKey?: string;
 }
 
 function parseTechnicalSpecs(raw?: string): Record<string, string> | null {
@@ -112,6 +122,8 @@ export default function ProductDetailClient({
   siteUrl,
   merchantShippingQuotes = [],
   referenceDate,
+  renderedDescription,
+  renderedDescriptionKey,
 }: ProductDetailClientProps) {
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [quantity] = useState(1);
@@ -370,35 +382,11 @@ export default function ProductDetailClient({
   const brandName = (product.brand || '').trim();
   const computedHeading = product.name || `${brandName} ${product.sku || ''} ${categoryName}`.trim();
 
-  const getFallbackDescription = () => {
-    const sku = product.sku || '';
-    const price = hasProductPrice(product) ? formatCurrency(product.price) : '';
-    const stockText = product.stock_quantity && product.stock_quantity > 0 ? 'In stock and ready to ship.' : 'Available for order with fast handling.';
-    const templates: Record<string, string> = {
-      'Power Supply': `${brandName ? brandName + ' ' : ''}${sku} Power Supply Unit delivers reliable power for CNC systems. Industrial-grade design with short-circuit protection and status indicators. ${stockText} ${price ? `Priced at ${price}.` : ''}`,
-      'Servo': `${brandName ? brandName + ' ' : ''}${sku} Servo component provides precise motion control with advanced feedback and fault diagnostics. Ideal for high-precision CNC applications. ${stockText} ${price ? `Current price: ${price}.` : ''}`,
-      'Motor': `${brandName ? brandName + ' ' : ''}${sku} Motor ensures high-efficiency performance and stable torque for continuous operation in demanding environments. ${stockText}`,
-      'Interface': `${brandName ? brandName + ' ' : ''}${sku} Interface Board ensures robust signal processing and EMI protection, enabling reliable communication in automation systems. ${stockText}`,
-      'PCB': `${brandName ? brandName + ' ' : ''}${sku} Control PCB for CNC systems, engineered for reliability and long service life. ${stockText}`,
-    };
-    const key = Object.keys(templates).find(k => categoryName.toLowerCase().includes(k.toLowerCase()));
-    return key ? templates[key] : `${brandName ? brandName + ' ' : ''}${sku} ${categoryName} for CNC and industrial automation. ${stockText}`;
-  };
-
   const specs = parseTechnicalSpecs(product.technical_specs);
   const reviewSummary = summarizeReviews(product.reviews);
-  const rawDescription = product.description && product.description.trim().length > 0
-    ? product.description
-    : getFallbackDescription();
-  // Legacy generated copy repeated facts that already have their own sections.
-  // Strip those blocks here so an old product stops showing them twice; the
-  // stored description is never modified. Generated spec/compatibility blocks
-  // inside old descriptions are always template copy: the details table covers
-  // the specs and the FAQ covers fitment.
-  const descriptionToShow = stripDuplicateGeneratedSections(rawDescription, {
-    hasSpecifications: true,
-    hasCompatibility: true,
-  });
+  const descriptionToShow = buildDisplayedProductDescription(product);
+  const useServerDescription = Boolean(renderedDescription)
+    && renderedDescriptionKey === descriptionFingerprint(descriptionToShow);
   const categoryHref = resolveCategoryHref();
   const shownWarranty = resolveWarrantyPeriod(product);
   const shownLeadTime = resolveLeadTime(product);
@@ -407,7 +395,8 @@ export default function ProductDetailClient({
   const compatibilityText = customCompatibilityInfo(product);
   const installationText = customInstallationGuide(product);
   const maintenanceText = customMaintenanceTips(product);
-  const extraSpecs = extraSpecRows(specs, product);
+  const describedParameters = descriptionParameterKeys(descriptionToShow);
+  const extraSpecs = extraSpecRows(specs, product).filter(([key]) => !describedParameters.has(normalizeDescriptionParameterKey(key)));
   const resourceLinks = [
     product.datasheet_url ? { href: product.datasheet_url, label: 'Datasheet' } : null,
     product.manual_url ? { href: product.manual_url, label: 'Manual' } : null,
@@ -591,6 +580,7 @@ export default function ProductDetailClient({
                 </div>
               </div>
 
+
               {/* Shipping Calculator */}
               {shippingCountries.length > 0 && (
                 <div className="mt-6 rounded-lg border border-gray-200 bg-white p-4">
@@ -736,8 +726,8 @@ export default function ProductDetailClient({
             <section>
               <h2 className="text-xl font-semibold text-gray-900 mb-4">Product Description</h2>
               <div className="bg-white rounded-lg border border-gray-200 p-6">
-                <div className="product-description text-base text-gray-700 whitespace-pre-line leading-relaxed max-w-none">
-                  {descriptionToShow}
+                <div className="product-description text-base text-gray-700 leading-relaxed max-w-none">
+                  {useServerDescription ? renderedDescription : <MarkdownContent content={descriptionToShow} />}
                 </div>
               </div>
             </section>
@@ -802,7 +792,7 @@ export default function ProductDetailClient({
               <section>
                 <h2 className="text-xl font-semibold text-gray-900 mb-4">Compatibility Information</h2>
                 <div className="bg-white rounded-lg border border-gray-200 p-6">
-                  <p className="text-base text-gray-700 whitespace-pre-line leading-relaxed">{compatibilityText}</p>
+                  <p className="text-base text-gray-700 leading-relaxed">{compatibilityText}</p>
                 </div>
               </section>
             )}
@@ -812,7 +802,7 @@ export default function ProductDetailClient({
               <section>
                 <h2 className="text-xl font-semibold text-gray-900 mb-4">Installation Guide</h2>
                 <div className="bg-white rounded-lg border border-gray-200 p-6">
-                  <p className="text-base text-gray-700 whitespace-pre-line leading-relaxed">{installationText}</p>
+                  <p className="text-base text-gray-700 leading-relaxed">{installationText}</p>
                 </div>
               </section>
             )}
@@ -822,7 +812,7 @@ export default function ProductDetailClient({
               <section>
                 <h2 className="text-xl font-semibold text-gray-900 mb-4">Maintenance Tips</h2>
                 <div className="bg-white rounded-lg border border-gray-200 p-6">
-                  <p className="text-base text-gray-700 whitespace-pre-line leading-relaxed">{maintenanceText}</p>
+                  <p className="text-base text-gray-700 leading-relaxed">{maintenanceText}</p>
                 </div>
               </section>
             )}

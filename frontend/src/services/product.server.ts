@@ -21,7 +21,7 @@ const buildProductSkuTag = (sku: string) => {
   return `product-${trimmed.replace(/[^a-z0-9]/g, '-')}`;
 };
 
-// Product pages are ISR-cached: a backend outage (5xx or network error) must
+// Product pages are ISR-cached: a backend failure (including 429 or network errors) must
 // throw so the previously generated page keeps being served, rather than
 // resolve to "not found", which would be cached as a 404.
 async function fetchBackend(url: string, tags: string[]): Promise<Response | null> {
@@ -29,8 +29,9 @@ async function fetchBackend(url: string, tags: string[]): Promise<Response | nul
     next: { revalidate: 3600, tags },
     headers: { 'Content-Type': 'application/json' },
   });
-  if (res.status >= 500) throw new Error(`Backend ${res.status} for ${url}`);
-  return res.ok ? res : null;
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Backend ${res.status} for ${url}`);
+  return res;
 }
 
 export const searchFirstProduct = cache(async (term: string): Promise<Product | null> => {
@@ -39,9 +40,13 @@ export const searchFirstProduct = cache(async (term: string): Promise<Product | 
   const searchUrl = `${getApiBaseUrl()}/public/products?search=${encodeURIComponent(trimmed)}&is_active=true&page=1&page_size=1`;
   const res = await fetchBackend(searchUrl, [buildProductSkuTag(trimmed), 'all-products']);
   if (!res) return null;
-  const json = (await res.json()) as APIResponse<{ data?: Product[] } | Product[]>;
+  const json = (await res.json()) as APIResponse<{ data?: Product[] | null; total?: number } | Product[]>;
+  if (!json.success || !json.data) throw new Error('Invalid product search response');
   const payload = json.data;
-  return (Array.isArray(payload) ? payload[0] : payload?.data?.[0]) || null;
+  const products = Array.isArray(payload) ? payload : payload.data;
+  if (products == null && !Array.isArray(payload) && payload.total === 0) return null;
+  if (!Array.isArray(products)) throw new Error('Invalid product search response');
+  return products[0] || null;
 });
 
 // Per-request memoized and stored in the Data Cache, tagged so the backend can
@@ -54,7 +59,8 @@ export const getProductBySkuCached = cache(async (sku: string): Promise<Product 
   const res = await fetchBackend(url, [buildProductSkuTag(trimmed), 'all-products']);
   if (res) {
     const json = (await res.json()) as APIResponse<Product>;
-    if (json?.success && json?.data) return json.data;
+    if (!json?.success || !json?.data) throw new Error('Invalid product response');
+    return json.data;
   }
   return searchFirstProduct(trimmed);
 });

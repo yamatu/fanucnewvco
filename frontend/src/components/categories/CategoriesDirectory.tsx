@@ -3,11 +3,12 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { MagnifyingGlassIcon, ArrowRightIcon, ChevronDownIcon, CubeIcon } from '@heroicons/react/24/outline';
+import { MagnifyingGlassIcon, ArrowRightIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
 
 import type { CategoryNavigationNode } from '@/types';
 import { CategoryService } from '@/services/category.service';
 import { compareCategoriesByPopularity, isInternalCategory } from '@/lib/category-listing';
+import { bundledBrandLogo } from '@/lib/brand-logos';
 
 type Category = CategoryNavigationNode;
 
@@ -33,6 +34,21 @@ function flatten(nodes: Category[], parentPath = ''): Category[] {
 // Backend AttachCategoryProductCounts already includes descendants in product_count.
 function totalCount(category: Category): number {
   return Number(category.product_count || 0);
+}
+
+// Bundled brand logo for a root brand, or for a subcategory via its root brand
+// segment. Admin-uploaded category images always take precedence.
+function categoryLogo(category: Category): string | undefined {
+  const rootSegment = String(category.path || '').split('/')[0] || '';
+  return bundledBrandLogo(category.name) || bundledBrandLogo(category.slug) || bundledBrandLogo(rootSegment);
+}
+
+function brandInitials(name: string): string {
+  const words = String(name || '').split(/[\s-]+/).filter(Boolean);
+  if (words.length === 0) return '?';
+  if (/^[A-Za-z0-9&+]{2,4}$/.test(words[0]) && /[&+]/.test(words[0])) return words[0].toUpperCase();
+  const letters = words.length > 1 ? `${words[0][0]}${words[1][0]}` : words[0].slice(0, 2);
+  return letters.toUpperCase();
 }
 
 interface CategoriesDirectoryProps {
@@ -178,13 +194,14 @@ export default function CategoriesDirectory({
             {visibleCards.map((category) => {
               const path = category.path || category.slug;
               const count = totalCount(category);
+              const logo = category.image_url ? undefined : categoryLogo(category);
               return (
                 <Link prefetch={false}
                   key={`${category.id}-${path}`}
                   href={`/categories/${path}`}
                   className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-1 hover:border-yellow-400 hover:shadow-xl"
                 >
-                  <div className="relative flex h-44 items-center justify-center overflow-hidden bg-gradient-to-br from-yellow-50 via-white to-slate-100">
+                  <div className="relative flex h-40 items-center justify-center overflow-hidden border-b border-slate-100 bg-white">
                     {category.image_url ? (
                       <Image
                         src={category.image_url}
@@ -193,8 +210,33 @@ export default function CategoriesDirectory({
                         sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                         className="object-cover transition duration-500 group-hover:scale-105"
                       />
+                    ) : logo ? (
+                      <>
+                        <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(circle_at_15%_0%,#fef3c7_0,transparent_55%)]" />
+                        <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-gradient-to-r from-yellow-400 via-yellow-300 to-transparent opacity-0 transition group-hover:opacity-100" />
+                        <div className="relative h-16 w-[64%] max-w-[240px]">
+                          <Image
+                            src={logo}
+                            alt={`${category.name} logo`}
+                            fill
+                            unoptimized
+                            sizes="240px"
+                            className="object-contain transition duration-300 group-hover:scale-105"
+                          />
+                        </div>
+                      </>
                     ) : (
-                      <CubeIcon className="h-16 w-16 text-yellow-500 transition group-hover:scale-110" />
+                      <>
+                        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-br from-slate-50 via-white to-yellow-50" />
+                        <div className="relative flex flex-col items-center gap-3 px-6 text-center">
+                          <span aria-hidden="true" className="flex h-14 min-w-14 items-center justify-center rounded-2xl bg-[#081b33] px-3 text-lg font-black tracking-wide text-yellow-300 shadow-md transition group-hover:scale-105">
+                            {brandInitials(category.name)}
+                          </span>
+                          <span className="line-clamp-1 text-base font-extrabold uppercase tracking-[0.14em] text-slate-700">
+                            {category.name}
+                          </span>
+                        </div>
+                      </>
                     )}
                     <span className="absolute right-3 top-3 rounded-full bg-yellow-400 px-3 py-1 text-xs font-bold text-slate-950">
                       {count.toLocaleString()} products

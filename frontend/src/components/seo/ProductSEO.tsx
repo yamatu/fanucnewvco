@@ -3,7 +3,7 @@
 import { Product, Category } from '@/types';
 import type { MerchantShippingQuoteItem } from '@/services/shipping.server';
 import { toProductPathId } from '@/lib/utils';
-import { stripModelNoteArtifacts } from '@/lib/product-seo';
+import { stripModelNoteArtifacts, stripProductMarkup } from '@/lib/product-seo';
 import { buildProductFaqs } from '@/lib/product-content';
 
 const DEFAULT_SITE_NAME = 'Vcocnc';
@@ -106,10 +106,7 @@ function parseSpecs(raw?: string): Record<string, string> | null {
 }
 
 function stripHtml(text?: string): string {
-  return String(text || '')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return stripProductMarkup(text);
 }
 
 // JSON-LD is inlined in a <script> element: escape "<" so product text such as

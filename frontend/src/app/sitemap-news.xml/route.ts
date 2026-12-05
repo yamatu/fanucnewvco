@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getRequestBaseUrl } from '@/lib/request-url'
 import { NewsService } from '@/services/news.service'
+import { sitemapUnavailable } from '@/lib/product-sitemap'
 import type { Article } from '@/types'
 
 export const dynamic = 'force-dynamic'
@@ -55,18 +56,6 @@ export async function GET() {
     })
   } catch (error) {
     console.error('Error generating news sitemap:', error)
-    // Fallback: at least include the news listing page
-    const sitemap =
-      `<?xml version="1.0" encoding="UTF-8"?>\n` +
-      `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
-      `  <url>\n    <loc>${baseUrl}/news</loc>\n    <lastmod>${new Date().toISOString()}</lastmod>\n  </url>\n` +
-      `</urlset>`
-
-    return new NextResponse(sitemap, {
-      headers: {
-        'Content-Type': 'application/xml',
-        'Cache-Control': 'public, max-age=3600, s-maxage=3600',
-      },
-    })
+    return sitemapUnavailable()
   }
 }

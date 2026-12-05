@@ -43,7 +43,7 @@ export default function SimpleContentSection({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
           <div className="space-y-4">
             {subtitle ? (
-              <p className="text-sm font-medium text-yellow-600 uppercase tracking-wide">{subtitle}</p>
+              <p className="text-sm font-medium text-yellow-700 uppercase tracking-wide">{subtitle}</p>
             ) : null}
             {title ? (
               <h2 className="text-3xl lg:text-4xl font-bold text-gray-900">{title}</h2>

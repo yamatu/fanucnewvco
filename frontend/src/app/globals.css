@@ -52,7 +52,8 @@ body {
 /* Brand logo carousel (homepage, below the hero). CSS-only marquee: links stay
    crawlable, nothing runs on the main thread, and it pauses on hover/focus. */
 .brand-carousel {
-  --site-primary: #b7791f;
+  /* #8f5b00 keeps >= 4.5:1 contrast on both white and the soft amber tint. */
+  --site-primary: #8f5b00;
   --site-primary-soft: #fef6e0;
   --site-line: #e5e7eb;
   --site-ink: #111827;
