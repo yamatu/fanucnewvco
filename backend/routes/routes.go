@@ -53,6 +53,7 @@ func SetupRoutes(r *gin.Engine) {
 	reviewController := &controllers.ReviewController{}
 	homepageDraftController := &controllers.HomepageDraftController{}
 	turnstileController := &controllers.TurnstileController{}
+	googleLoginSettingsController := &controllers.GoogleLoginSettingsController{}
 	// Resume durable product catalog imports after a backend restart.
 	services.StartProductCatalogImportDaemon(db)
 
@@ -481,6 +482,15 @@ func SetupRoutes(r *gin.Engine) {
 				turnstile.POST("/test", turnstileController.TestSettings)
 			}
 
+			// Google sign-in credentials (admin only)
+			googleLogin := admin.Group("/google-login")
+			googleLogin.Use(middleware.AdminOnly())
+			{
+				googleLogin.GET("/settings", googleLoginSettingsController.GetSettings)
+				googleLogin.PUT("/settings", googleLoginSettingsController.UpdateSettings)
+				googleLogin.POST("/test", googleLoginSettingsController.TestSettings)
+			}
+
 			// Product review moderation (editor/admin; deletion admin only)
 			reviews := admin.Group("/reviews")
 			reviews.Use(middleware.EditorOrAdmin())
@@ -622,6 +632,11 @@ func SetupRoutes(r *gin.Engine) {
 			customer.POST("/login", customerController.Login)
 			customer.POST("/password-reset/request", customerController.RequestPasswordReset)
 			customer.POST("/password-reset/confirm", customerController.ConfirmPasswordReset)
+
+			// Google sign-in / sign-up (OAuth authorization-code flow)
+			customer.GET("/google/config", customerController.GoogleConfig)
+			customer.GET("/google/start", customerController.GoogleStart)
+			customer.GET("/google/callback", customerController.GoogleCallback)
 
 			// Protected customer routes
 			customerProtected := customer.Group("")
