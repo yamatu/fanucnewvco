@@ -73,7 +73,7 @@ export default function ProductCard({
 
   return (
     <div
-      className={`flex h-full flex-col overflow-hidden rounded-xl border border-gray-200/80 bg-white shadow-sm transition-shadow duration-200 hover:shadow-md ${className}`}
+      className={`product-card flex h-full flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm ${className}`}
     >
       <div className="relative">
         {/* Product Image */}

@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import Header from './Header';
 import Footer from './Footer';
 import WhatsAppButton from '../ui/WhatsAppButton';
+import FloatingCart from '../cart/FloatingCart';
+import ScrollReveal from '../common/ScrollReveal';
 
 interface PublicLayoutProps {
   children: ReactNode;
@@ -22,6 +24,8 @@ export function PublicLayout({ children }: PublicLayoutProps) {
       </main>
       <Footer />
       <WhatsAppButton />
+      <FloatingCart />
+      <ScrollReveal />
     </div>
   );
 }

@@ -8,6 +8,7 @@ import * as yup from 'yup';
 import Link from 'next/link';
 import { toast } from 'react-hot-toast';
 import { useCustomer } from '@/store/customer.store';
+import GoogleAuthButton from '@/components/auth/GoogleAuthButton';
 import { EmailService } from '@/services/email.service';
 import Layout from '@/components/layout/Layout';
 import {
@@ -136,6 +137,7 @@ export default function RegisterPage() {
 
         <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
           <div className="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10">
+            <GoogleAuthButton returnUrl="/account" label="Sign up with Google" dividerText="or register with email" />
             <form className="space-y-6" onSubmit={handleSubmit(onSubmit)}>
               {/* Full Name */}
               <div>

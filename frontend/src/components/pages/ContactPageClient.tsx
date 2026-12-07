@@ -51,7 +51,7 @@ export default function ContactPageClient({ data }: { data: PageData }) {
   const text = createPageText(CONTACT_PAGE_SCHEMA, data);
   const heroImage = text('heroImage');
   const heroStyle = heroImage
-    ? { backgroundImage: `linear-gradient(rgba(234, 179, 8, 0.85), rgba(202, 138, 4, 0.85)), url(${JSON.stringify(heroImage)})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+    ? { backgroundImage: `linear-gradient(rgba(11, 15, 23, 0.88), rgba(17, 24, 39, 0.80)), url(${JSON.stringify(heroImage)})`, backgroundSize: 'cover', backgroundPosition: 'center' }
     : undefined;
   const [prefillBanner, setPrefillBanner] = useState<{ sku: string; productName: string } | null>(null);
   const [formData, setFormData] = useState<ContactCreateRequest>({
@@ -170,11 +170,12 @@ export default function ContactPageClient({ data }: { data: PageData }) {
       />
 
       {/* Hero Section */}
-      <section className="relative bg-gradient-to-r from-yellow-500 to-yellow-600 text-black py-24" style={heroStyle}>
+      <section className="page-hero py-20 md:py-28" style={heroStyle}>
+        <div aria-hidden="true" className="page-hero-glow" />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center">
-            <h1 className="text-4xl md:text-6xl font-bold mb-6">{text('heroTitle')}</h1>
-            <p className="whitespace-pre-line text-xl md:text-2xl text-yellow-900 max-w-3xl mx-auto">{text('heroText')}</p>
+          <div className="page-hero-content text-center">
+            <h1 className="text-4xl md:text-6xl font-black tracking-tight mb-6">{text('heroTitle')}</h1>
+            <p className="whitespace-pre-line text-lg md:text-xl text-gray-300 max-w-3xl mx-auto leading-relaxed">{text('heroText')}</p>
           </div>
         </div>
       </section>

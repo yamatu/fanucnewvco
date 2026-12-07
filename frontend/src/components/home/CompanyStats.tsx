@@ -59,14 +59,15 @@ export function CompanyStats({ content }: Props) {
   };
 
   return (
-    <section id="company-stats" className="py-20 bg-gradient-to-br from-gray-50 to-yellow-50">
+    <section id="company-stats" className="py-20 lg:py-24 section-alt">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
-        <div className="text-center mb-16">
-          <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">
+        <div className="text-center mb-14">
+          <p className="section-kicker mb-4">Why Vcocnc</p>
+          <h2 className="section-title mb-5">
             {data.headerTitle}
           </h2>
-          <p className="text-xl text-gray-600 max-w-4xl mx-auto">
+          <p className="section-lead max-w-3xl mx-auto">
             {data.headerDescription}
           </p>
         </div>
@@ -79,10 +80,10 @@ export function CompanyStats({ content }: Props) {
             return (
               <div
                 key={stat.id}
-                className="min-w-0 bg-white rounded-xl p-4 sm:p-6 lg:p-8 shadow-md sm:shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 sm:hover:-translate-y-2"
+                className="site-card site-card-hover group min-w-0 p-4 sm:p-6 lg:p-8"
               >
                 <div className="flex items-center justify-center mb-4 sm:mb-6">
-                  <div className={`p-3 sm:p-4 rounded-full bg-gray-50 ${stat.color}`}>
+                  <div className={`icon-chip p-3 sm:p-4 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3 ${stat.color}`}>
                     <IconComponent className="h-6 w-6 sm:h-8 sm:w-8" />
                   </div>
                 </div>
@@ -108,23 +109,23 @@ export function CompanyStats({ content }: Props) {
 
         {/* Bottom CTA */}
         <div className="text-center mt-16">
-          <div className="bg-white rounded-2xl p-8 shadow-lg max-w-4xl mx-auto">
-            <h3 className="text-2xl font-bold text-gray-900 mb-4">
+          <div className="ink-panel p-8 md:p-12 max-w-4xl mx-auto">
+            <h3 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white mb-4">
               {data.ctaTitle}
             </h3>
-            <p className="text-gray-600 mb-6">
+            <p className="text-gray-300 mb-8">
               {data.ctaDescription}
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <a
                 href={data.ctaPrimary?.href || '/contact'}
-                className="bg-yellow-500 hover:bg-yellow-600 text-black px-8 py-3 rounded-lg font-semibold transition-colors duration-300"
+                className="btn-brand h-12 px-8"
               >
                 {data.ctaPrimary?.text || 'Contact Our Experts'}
               </a>
               <a
                 href={data.ctaSecondary?.href || '/products'}
-                className="border-2 border-yellow-500 text-yellow-700 hover:bg-yellow-500 hover:text-black px-8 py-3 rounded-lg font-semibold transition-colors duration-300"
+                className="btn-ghost-light h-12 px-8"
               >
                 {data.ctaSecondary?.text || 'Browse Products'}
               </a>

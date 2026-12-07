@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PayPalScriptProvider, PayPalButtons } from '@paypal/react-paypal-js';
 import { toast } from 'react-hot-toast';
 import { PayPalService } from '@/services/paypal.service';
+import PaymentMethodBadges from '@/components/common/PaymentMethodBadges';
 
 interface PayPalCheckoutProps {
   amount: number;
@@ -27,26 +28,31 @@ function PayPalButtonsWrapper({ amount, currency = 'USD', onSuccess, onError, di
     <PayPalButtons
       disabled={disabled}
       forceReRender={[amount, currency, disabled]}
-      createOrder={(data, actions) => {
-        if (hasCreatedOrder.current) return Promise.reject('Order already created');
+      createOrder={async (data, actions) => {
+        // In-flight guard only: a declined card or a closed popup must be able
+        // to retry (PayPal calls createOrder again for every attempt).
+        if (hasCreatedOrder.current) throw new Error('Order creation already in progress');
 
         hasCreatedOrder.current = true;
-
-        return actions.order.create({
-          intent: 'CAPTURE',
-          purchase_units: [
-            {
-              amount: {
-                currency_code: currency,
-                value: amount.toFixed(2),
+        try {
+          return await actions.order.create({
+            intent: 'CAPTURE',
+            purchase_units: [
+              {
+                amount: {
+                  currency_code: currency,
+                  value: amount.toFixed(2),
+                },
+                description: 'FANUC Parts Order',
               },
-              description: 'FANUC Parts Order',
+            ],
+            application_context: {
+              shipping_preference: 'NO_SHIPPING',
             },
-          ],
-          application_context: {
-            shipping_preference: 'NO_SHIPPING',
-          },
-        });
+          });
+        } finally {
+          hasCreatedOrder.current = false;
+        }
       }}
       onApprove={async (data, actions) => {
         try {
@@ -129,8 +135,10 @@ export default function PayPalCheckout(props: PayPalCheckoutProps) {
       currency: cur,
       intent: 'capture',
       components: 'buttons',
-      'enable-funding': 'venmo,paylater',
-      'disable-funding': 'credit,card',
+      // "card" = guest Debit/Credit Card button (Visa, Mastercard, Amex, Discover),
+      // paid into the same PayPal merchant account, no PayPal login required.
+      'enable-funding': 'card,venmo,paylater',
+      'disable-funding': 'credit',
     } as any;
   }, [config?.client_id, config?.currency, currency]);
 
@@ -148,7 +156,7 @@ export default function PayPalCheckout(props: PayPalCheckoutProps) {
   if (loading) {
     return (
       <div className="p-4 bg-gray-50 border border-gray-200 rounded-md">
-        <div className="text-gray-700 text-sm">Loading PayPal...</div>
+        <div className="text-gray-700 text-sm">Loading secure payment...</div>
       </div>
     );
   }
@@ -170,11 +178,12 @@ export default function PayPalCheckout(props: PayPalCheckoutProps) {
     <div className="space-y-4">
       <div className="text-center">
         <p className="text-sm text-gray-600 mb-2">
-          Pay securely with PayPal
+          Pay securely with PayPal or a debit / credit card
         </p>
         <p className="text-lg font-semibold text-gray-900">
           ${amount.toFixed(2)} {currency}
         </p>
+        <PaymentMethodBadges size="sm" outlined className="mt-3 justify-center" />
       </div>
 
       <PayPalScriptProvider options={options}>
@@ -183,10 +192,15 @@ export default function PayPalCheckout(props: PayPalCheckoutProps) {
         </div>
       </PayPalScriptProvider>
 
+      <div className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-center text-xs text-gray-600">
+        No PayPal account? Choose <strong className="font-semibold text-gray-900">Debit or Credit Card</strong> above
+        and pay directly with Visa, Mastercard, American Express or Discover.
+      </div>
+
       <div className="text-xs text-gray-500 text-center space-y-1">
-        <p>✓ Secure encrypted payment</p>
+        <p>✓ Secure encrypted payment processed by PayPal</p>
+        <p>✓ Your card details are never stored on our site</p>
         <p>✓ Buyer protection included</p>
-        <p>✓ No account required</p>
       </div>
 
       <div className="flex items-center justify-center space-x-2 text-xs text-gray-400">

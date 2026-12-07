@@ -59,10 +59,10 @@ export default function NewsPageClient({ initialData, searchParams }: NewsPageCl
     <Layout>
       <div className="bg-gray-50 min-h-screen">
         {/* Hero Header */}
-        <div className="bg-gradient-to-r from-gray-900 to-gray-800 text-white">
+        <div className="page-hero">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
             <div className="text-center">
-              <h1 className="text-3xl sm:text-4xl font-bold mb-4">News & Articles</h1>
+              <h1 className="text-3xl sm:text-5xl font-black tracking-tight mb-4">News & Articles</h1>
               <p className="text-gray-300 text-lg max-w-2xl mx-auto mb-8">
                 Latest insights, technical guides, and industry news about industrial automation and CNC equipment.
               </p>
@@ -76,7 +76,7 @@ export default function NewsPageClient({ initialData, searchParams }: NewsPageCl
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search articles..."
-                    className="w-full pl-12 pr-4 py-3 rounded-lg bg-white text-gray-900 text-sm focus:ring-2 focus:ring-yellow-500 focus:outline-none"
+                    className="w-full pl-12 pr-4 py-3 rounded-full bg-white text-gray-900 text-sm focus:ring-4 focus:ring-yellow-400/40 focus:outline-none"
                   />
                 </div>
               </form>

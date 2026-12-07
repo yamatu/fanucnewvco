@@ -46,7 +46,7 @@ export default function SimpleContentSection({
               <p className="text-sm font-medium text-yellow-700 uppercase tracking-wide">{subtitle}</p>
             ) : null}
             {title ? (
-              <h2 className="text-3xl lg:text-4xl font-bold text-gray-900">{title}</h2>
+              <h2 className="section-title">{title}</h2>
             ) : null}
             {description ? (
               <p className="text-gray-600 leading-relaxed whitespace-pre-line">{description}</p>

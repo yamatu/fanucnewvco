@@ -173,27 +173,29 @@ export default function ProductsPageClient({ initialData }: ProductsPageClientPr
     <Layout>
       <div className="min-h-screen bg-gray-50">
         {/* Hero Section */}
-        <div className="bg-gradient-to-r from-yellow-500 to-yellow-600 text-black py-16">
+        <div className="page-hero py-14 md:py-20">
+          <div aria-hidden="true" className="page-hero-glow" />
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="text-center">
-              <h1 className="text-4xl md:text-5xl font-bold mb-6">FANUC & Industrial Automation Parts</h1>
-              <p className="text-xl md:text-2xl text-yellow-900 max-w-4xl mx-auto mb-8">
+            <div className="page-hero-content text-center">
+              <p className="section-kicker !text-yellow-300 mb-4">Vcocnc Parts Catalog</p>
+              <h1 className="text-4xl md:text-5xl font-black tracking-tight mb-5">FANUC & Industrial Automation Parts</h1>
+              <p className="text-lg md:text-xl text-gray-300 max-w-3xl mx-auto mb-10 leading-relaxed">
                 With more than 20 years of experience, our sales and technical teams coordinate
                 part-number checks, sourcing, testing, repair evaluation and international
                 shipping as one service.
               </p>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-4xl mx-auto">
-                <div className="bg-yellow-700 bg-opacity-50 rounded-lg p-4">
-                  <div className="text-2xl font-bold text-black">150K+</div>
-                  <div className="text-yellow-900">Items in Stock</div>
+                <div className="page-hero-stat p-4">
+                  <div className="text-2xl font-black text-yellow-300">150K+</div>
+                  <div className="text-sm text-gray-400">Items in Stock</div>
                 </div>
-                <div className="bg-yellow-700 bg-opacity-50 rounded-lg p-4">
-                  <div className="text-2xl font-bold text-black">80-120</div>
-                  <div className="text-yellow-900">Daily Parcels</div>
+                <div className="page-hero-stat p-4">
+                  <div className="text-2xl font-black text-yellow-300">80-120</div>
+                  <div className="text-sm text-gray-400">Daily Parcels</div>
                 </div>
-                <div className="bg-yellow-700 bg-opacity-50 rounded-lg p-4">
-                  <div className="text-2xl font-bold text-black">12-Month</div>
-                  <div className="text-yellow-900">Warranty Coverage</div>
+                <div className="page-hero-stat p-4">
+                  <div className="text-2xl font-black text-yellow-300">12-Month</div>
+                  <div className="text-sm text-gray-400">Warranty Coverage</div>
                 </div>
               </div>
             </div>
@@ -205,7 +207,7 @@ export default function ProductsPageClient({ initialData }: ProductsPageClientPr
             {/* Sidebar Filters */}
             <div className="lg:w-64 space-y-6">
               {/* Search */}
-              <div className="bg-white rounded-lg shadow p-6">
+              <div className="panel p-6">
                 <h3 className="text-lg font-medium text-gray-900 mb-4">Search</h3>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -227,7 +229,7 @@ export default function ProductsPageClient({ initialData }: ProductsPageClientPr
               </div>
 
               {/* Categories */}
-              <div className="bg-white rounded-lg shadow p-6">
+              <div className="panel p-6">
                 <h3 className="text-lg font-medium text-gray-900 mb-4">Categories</h3>
                 <CategoryFilterTree
                   tree={initialData.categories}
@@ -243,7 +245,7 @@ export default function ProductsPageClient({ initialData }: ProductsPageClientPr
             {/* Main Content */}
             <div className="flex-1 min-w-0">
               {/* Enhanced Toolbar */}
-              <div className="bg-white rounded-lg shadow p-4 mb-6">
+              <div className="panel p-4 mb-6">
                 <div className="flex flex-col space-y-4">
                   {/* Top row - Results info and view controls */}
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-4 sm:space-y-0">
@@ -324,7 +326,7 @@ export default function ProductsPageClient({ initialData }: ProductsPageClientPr
 
               {/* Products Grid/List */}
               {viewMode === 'grid' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                <div className="product-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                   {sortedProducts.map((product: Product) => {
                     const priced = hasProductPrice(product);
                     const productHref = `/products/${toProductPathId(product.sku)}`;
@@ -333,7 +335,7 @@ export default function ProductsPageClient({ initialData }: ProductsPageClientPr
                     return (
                       <div
                         key={product.id}
-                        className="flex h-full flex-col overflow-hidden rounded-xl border border-gray-200/80 bg-white shadow-sm transition-shadow hover:shadow-md"
+                        className="product-card flex h-full flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm"
                       >
                         <div className="relative">
                           <Link prefetch={false} href={productHref} className="block w-full overflow-hidden bg-gray-100">

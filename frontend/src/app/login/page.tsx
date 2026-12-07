@@ -1,14 +1,15 @@
 'use client';
 
 import { Suspense } from 'react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import Link from 'next/link';
 import { toast } from 'react-hot-toast';
-import { useCustomer } from '@/store/customer.store';
+import { useCustomer, useCustomerStore } from '@/store/customer.store';
+import GoogleAuthButton from '@/components/auth/GoogleAuthButton';
 import Layout from '@/components/layout/Layout';
 import { LockClosedIcon, EnvelopeIcon } from '@heroicons/react/24/outline';
 
@@ -24,7 +25,7 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const returnUrl = searchParams.get('returnUrl') || '/account';
 
-  const { login, isLoading, isAuthenticated } = useCustomer();
+  const { login, isLoading, isAuthenticated, checkAuth } = useCustomer();
 
   const {
     register,
@@ -33,6 +34,36 @@ function LoginForm() {
   } = useForm<LoginFormData>({
     resolver: yupResolver(loginSchema),
   });
+
+  // Result of the Google sign-in redirect (/api/v1/customer/google/callback).
+  const googleStatus = searchParams.get('google');
+  const googleError = searchParams.get('google_error');
+  const googleHandled = useRef(false);
+
+  useEffect(() => {
+    if (googleHandled.current) return;
+    if (googleStatus === 'success') {
+      googleHandled.current = true;
+      checkAuth().then(() => {
+        if (useCustomerStore.getState().isAuthenticated) {
+          toast.success('Signed in with Google');
+        } else {
+          toast.error('Google sign-in failed. Please try again.');
+        }
+      });
+    } else if (googleError) {
+      googleHandled.current = true;
+      const messages: Record<string, string> = {
+        cancelled: 'Google sign-in was cancelled.',
+        not_configured: 'Google sign-in is not available right now.',
+        email_unverified: 'Your Google email address is not verified.',
+        account_inactive: 'This account has been disabled. Please contact us.',
+        state: 'The sign-in session expired. Please try again.',
+      };
+      toast.error(messages[googleError] || 'Google sign-in failed. Please try again.');
+      router.replace(`/login?returnUrl=${encodeURIComponent(returnUrl)}`);
+    }
+  }, [googleStatus, googleError, checkAuth, router, returnUrl]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -66,6 +97,7 @@ function LoginForm() {
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10">
+          <GoogleAuthButton returnUrl={returnUrl} label="Continue with Google" dividerText="or sign in with email" />
           <form className="space-y-6" onSubmit={handleSubmit(onSubmit)}>
             {/* Email */}
             <div>

@@ -145,14 +145,15 @@ export function FeaturedProducts({ content }: { content?: HomepageContent | null
   };
 
   return (
-    <section ref={sectionRef} className="py-20 bg-white">
+    <section ref={sectionRef} className="py-20 lg:py-24 bg-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
-        <div className="text-center mb-16">
-          <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">
+        <div className="text-center mb-14">
+          <p className="section-kicker mb-4">Featured Parts</p>
+          <h2 className="section-title mb-5">
             {headerTitle}
           </h2>
-          <p className="text-xl text-gray-600 max-w-3xl mx-auto mb-8">
+          <p className="section-lead max-w-3xl mx-auto">
             {headerDescription}
           </p>
         </div>
@@ -181,7 +182,7 @@ export function FeaturedProducts({ content }: { content?: HomepageContent | null
             return (
               <div
                 key={product.id}
-                className="flex h-full flex-col overflow-hidden rounded-xl border border-gray-100 bg-white shadow-lg transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl group"
+                className="product-card flex h-full flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm group"
                 onMouseEnter={() => setHoveredProduct(product.id)}
                 onMouseLeave={() => setHoveredProduct(null)}
               >
@@ -202,14 +203,14 @@ export function FeaturedProducts({ content }: { content?: HomepageContent | null
                         unoptimized={isDefaultProductImageUrl(src)}
                         fill
                         sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                        className="object-cover group-hover:scale-110 transition-transform duration-500"
+                        className="object-cover"
                       />
                     );
                   })()}
 
                   {/* Overlay Actions */}
                   <div
-                    className={`absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center space-x-4 transition-opacity duration-300 ${
+                    className={`absolute inset-0 bg-gray-950/55 backdrop-blur-[2px] flex items-center justify-center space-x-4 transition-opacity duration-300 ${
                       hoveredProduct === product.id ? 'opacity-100' : 'opacity-0'
                     }`}
                   >
@@ -389,7 +390,7 @@ export function FeaturedProducts({ content }: { content?: HomepageContent | null
         <div className="text-center">
           <Link prefetch={false}
             href={ctaHref}
-            className="inline-flex items-center space-x-2 bg-yellow-500 hover:bg-yellow-600 text-black px-8 py-4 rounded-lg text-lg font-semibold transition-all duration-300 transform hover:scale-105"
+            className="btn-brand h-12 px-8 text-base"
           >
             <span>{ctaText}</span>
             <ArrowRightIcon className="h-5 w-5" />

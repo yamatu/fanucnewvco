@@ -451,11 +451,12 @@ export default async function CategoryPathPage({ params, searchParams }: Categor
       <ScrollRestorer storageKey="category-scroll-y" />
       <div className="min-h-screen bg-gray-50">
         {/* Compact Hero */}
-        <div className="bg-gradient-to-r from-yellow-600 to-yellow-500 text-white py-6 md:py-8">
+        <div className="page-hero py-9 md:py-12">
+          <div aria-hidden="true" className="page-hero-glow" />
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="text-center">
+            <div className="page-hero-content text-center">
               <nav className="flex justify-center mb-2" aria-label="Breadcrumb">
-                <ol className="flex items-center flex-wrap gap-x-1.5 gap-y-1 text-xs sm:text-sm text-yellow-100">
+                <ol className="flex items-center flex-wrap gap-x-1.5 gap-y-1 text-xs sm:text-sm text-gray-400">
                   <li>
                     <Link href="/" className="hover:text-white transition-colors">
                       Home
@@ -468,7 +469,7 @@ export default async function CategoryPathPage({ params, searchParams }: Categor
                         href={bc.path ? `/categories/${bc.path}` : `/categories/${bc.slug}`}
                         className={
                           bc.id === resolved!.category.id
-                            ? 'text-white font-medium'
+                            ? 'text-yellow-300 font-semibold'
                             : 'hover:text-white transition-colors'
                         }
                       >
@@ -478,9 +479,9 @@ export default async function CategoryPathPage({ params, searchParams }: Categor
                   ))}
                 </ol>
               </nav>
-              <h1 className="text-2xl md:text-4xl font-bold mb-2">{displayName}</h1>
+              <h1 className="text-2xl md:text-4xl font-black tracking-tight mb-3">{displayName}</h1>
               {resolved.category.description && (
-                <p className="text-sm md:text-base text-yellow-50 max-w-4xl mx-auto leading-relaxed">
+                <p className="text-sm md:text-base text-gray-300 max-w-4xl mx-auto leading-relaxed">
                   {resolved.category.description}
                 </p>
               )}
@@ -492,7 +493,7 @@ export default async function CategoryPathPage({ params, searchParams }: Categor
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Left sidebar (rendered after products on mobile so items appear above the fold) */}
             <aside className="lg:col-span-3 order-2 lg:order-1">
-              <div className="bg-white rounded-lg shadow p-4 lg:sticky lg:top-28">
+              <div className="panel p-4 lg:sticky lg:top-28">
                 <div className="text-sm font-semibold text-gray-900 mb-2.5">Categories</div>
                 <CategorySidebarTree
                   tree={tree}

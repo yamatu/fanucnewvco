@@ -139,10 +139,10 @@ export default function CategoriesDirectory({
 
   return (
     <main className="min-h-screen bg-slate-50">
-      <section className="relative overflow-hidden bg-[#081b33] px-4 py-16 text-white sm:px-6 lg:px-8 lg:py-24">
-        <div className="absolute -right-24 -top-32 h-96 w-96 rounded-full bg-yellow-400/20 blur-3xl" />
-        <div className="relative mx-auto max-w-7xl">
-          <p className="mb-4 text-sm font-bold uppercase tracking-[0.24em] text-yellow-300">
+      <section className="page-hero px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
+        <div className="page-hero-glow" />
+        <div className="page-hero-content relative mx-auto max-w-7xl">
+          <p className="section-kicker !text-yellow-300 mb-4">
             FANUC &amp; automation parts
           </p>
           <h1 className="max-w-3xl text-4xl font-black tracking-tight sm:text-5xl lg:text-6xl">

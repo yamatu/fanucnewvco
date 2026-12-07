@@ -1,145 +1,120 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import Image from 'next/image';
-import Link from 'next/link';
-import type { HeroSectionData } from '@/lib/homepage-defaults';
-
-type HeroSlide = HeroSectionData['slides'][number];
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 interface HeroCarouselControlsProps {
-  slides: HeroSlide[];
+  count: number;
   autoPlayMs: number;
+  labels: string[];
 }
 
+// The first advance waits a little longer so the LCP paint and first read are undisturbed.
 const MIN_INITIAL_AUTOPLAY_DELAY_MS = 8000;
 
-function getDescriptiveCtaText(text: string, href: string, slideTitle: string): string {
-  if (!/^(learn|read|view) more$/i.test(text.trim())) return text;
-  if (href === '/about') return 'About Vcocnc';
-  if (href === '/contact') return 'Contact Vcocnc';
-  if (href === '/categories') return 'Browse Product Categories';
-  return `Explore ${slideTitle}`;
-}
+/**
+ * Drives the server-rendered hero: it only toggles `data-active` on the slide
+ * copy (`[data-hero-index]`) and banner images (`[data-hero-media]`), so the
+ * markup and LCP image are not re-rendered on the client.
+ */
+export default function HeroCarouselControls({ count, autoPlayMs, labels }: HeroCarouselControlsProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [current, setCurrent] = useState(0);
+  const [playing, setPlaying] = useState(true);
+  const [hovered, setHovered] = useState(false);
+  const [advances, setAdvances] = useState(0);
 
-export default function HeroCarouselControls({ slides, autoPlayMs }: HeroCarouselControlsProps) {
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const [isAutoPlaying, setIsAutoPlaying] = useState(true);
-  const activeSlide = slides[currentSlide] || slides[0];
+  // Reflect the active slide onto the server-rendered elements.
+  useEffect(() => {
+    const hero = rootRef.current?.closest('[data-hero]');
+    if (!hero) return;
+    hero.querySelectorAll<HTMLElement>('[data-hero-index]').forEach((el) => {
+      const active = Number(el.dataset.heroIndex) === current;
+      el.toggleAttribute('data-active', active);
+      if (active) el.removeAttribute('aria-hidden');
+      else el.setAttribute('aria-hidden', 'true');
+    });
+    hero.querySelectorAll<HTMLElement>('[data-hero-media]').forEach((el) => {
+      el.toggleAttribute('data-active', Number(el.dataset.heroMedia) === current);
+    });
+  }, [current]);
+
+  // Pause while the pointer is over the hero.
+  useEffect(() => {
+    const hero = rootRef.current?.closest('[data-hero]');
+    if (!hero) return;
+    const enter = () => setHovered(true);
+    const leave = () => setHovered(false);
+    hero.addEventListener('mouseenter', enter);
+    hero.addEventListener('mouseleave', leave);
+    return () => {
+      hero.removeEventListener('mouseenter', enter);
+      hero.removeEventListener('mouseleave', leave);
+    };
+  }, []);
+
+  const delay = advances === 0 ? Math.max(autoPlayMs, MIN_INITIAL_AUTOPLAY_DELAY_MS) : autoPlayMs;
+  const running = playing && !hovered && count > 1;
 
   useEffect(() => {
-    if (!isAutoPlaying || slides.length <= 1) return;
+    if (!running) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const handle = window.setTimeout(() => {
+      setCurrent((previous) => (previous + 1) % count);
+      setAdvances((n) => n + 1);
+    }, delay);
+    return () => window.clearTimeout(handle);
+  }, [running, delay, count, current]);
 
-    let interval: number | undefined;
-    const initialDelay = Math.max(autoPlayMs, MIN_INITIAL_AUTOPLAY_DELAY_MS);
-    const startHandle = window.setTimeout(() => {
-      setCurrentSlide((previous) => (previous + 1) % slides.length);
-      interval = window.setInterval(() => {
-        setCurrentSlide((previous) => (previous + 1) % slides.length);
-      }, autoPlayMs);
-    }, initialDelay);
+  const select = useCallback((index: number) => {
+    setCurrent(((index % count) + count) % count);
+    setPlaying(false);
+  }, [count]);
 
-    return () => {
-      window.clearTimeout(startHandle);
-      if (interval) window.clearInterval(interval);
-    };
-  }, [autoPlayMs, isAutoPlaying, slides.length]);
-
-  const selectSlide = (index: number) => {
-    setCurrentSlide(index);
-    setIsAutoPlaying(false);
-  };
+  if (count <= 1) return <div ref={rootRef} hidden />;
 
   return (
-    <>
-      {currentSlide > 0 && activeSlide ? (
-        <div className="absolute inset-0 z-[15] flex items-center justify-center text-center">
-          <div className="absolute inset-0 h-full w-full">
-            <Image
-              src={activeSlide.image}
-              alt={activeSlide.title}
-              width={1920}
-              height={1080}
-              quality={50}
-              className="absolute inset-0 h-full w-full object-cover"
-              sizes="100vw"
+    <div
+      ref={rootRef}
+      className="mt-5 flex items-center justify-center lg:absolute lg:bottom-5 lg:left-1/2 lg:mt-0 lg:-translate-x-1/2"
+    >
+      <div className="flex items-center gap-3 rounded-full border border-white/15 bg-black/45 px-2 py-1.5 backdrop-blur-md">
+        <button
+          type="button"
+          onClick={() => select(current - 1)}
+          className="flex h-8 w-8 items-center justify-center rounded-full text-white/80 transition-colors hover:bg-white/10 hover:text-yellow-300"
+          aria-label="Previous slide"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+          </svg>
+        </button>
+
+        <div className="flex items-center gap-2" role="group" aria-label="Choose slide">
+          {Array.from({ length: count }, (_, index) => (
+            <button
+              key={index}
+              type="button"
+              onClick={() => select(index)}
+              className="hero-dot"
+              aria-current={index === current ? 'true' : undefined}
+              data-paused={running ? undefined : 'true'}
+              style={index === current ? ({ '--hero-interval': `${delay}ms` } as React.CSSProperties) : undefined}
+              aria-label={`Go to slide ${index + 1}: ${labels[index] || ''}`}
             />
-            <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-black/20 to-black/40" />
-          </div>
-
-          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="max-w-4xl mx-auto bg-white bg-opacity-90 rounded-2xl p-8 md:p-12 shadow-2xl">
-              <h2 className="text-4xl md:text-6xl lg:text-7xl font-bold mb-6 leading-tight text-gray-900">
-                {activeSlide.title}
-              </h2>
-              <p className="text-xl md:text-2xl lg:text-3xl font-light mb-8 text-yellow-700">
-                {activeSlide.subtitle}
-              </p>
-              <p className="text-lg md:text-xl mb-12 max-w-3xl mx-auto leading-relaxed text-gray-700">
-                {activeSlide.description}
-              </p>
-              <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                <Link
-                  href={activeSlide.cta.primary.href}
-                  className="bg-yellow-500 hover:bg-yellow-600 text-black px-8 py-4 rounded-lg text-lg font-semibold transition-all duration-300 transform hover:scale-105 shadow-lg"
-                >
-                  {getDescriptiveCtaText(activeSlide.cta.primary.text, activeSlide.cta.primary.href, activeSlide.title)}
-                </Link>
-                <Link
-                  href={activeSlide.cta.secondary.href}
-                  className="border-2 border-yellow-500 text-yellow-700 hover:bg-yellow-500 hover:text-black px-8 py-4 rounded-lg text-lg font-semibold transition-all duration-300 transform hover:scale-105"
-                >
-                  {getDescriptiveCtaText(activeSlide.cta.secondary.text, activeSlide.cta.secondary.href, activeSlide.title)}
-                </Link>
-              </div>
-            </div>
-          </div>
+          ))}
         </div>
-      ) : null}
 
-      {slides.length > 1 ? (
-        <>
-          <button
-            type="button"
-            onClick={() => selectSlide((currentSlide - 1 + slides.length) % slides.length)}
-            className="absolute left-4 top-1/2 -translate-y-1/2 z-20 bg-black bg-opacity-50 hover:bg-opacity-75 text-white p-3 rounded-full transition-all duration-300"
-            aria-label="Previous slide"
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-6 w-6">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => selectSlide((currentSlide + 1) % slides.length)}
-            className="absolute right-4 top-1/2 -translate-y-1/2 z-20 bg-black bg-opacity-50 hover:bg-opacity-75 text-white p-3 rounded-full transition-all duration-300"
-            aria-label="Next slide"
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-6 w-6">
-              <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
-            </svg>
-          </button>
-
-          <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-20 flex space-x-3">
-            {slides.map((slide, index) => (
-              <button
-                key={slide.id ?? index}
-                type="button"
-                onClick={() => selectSlide(index)}
-                className={`w-3 h-3 rounded-full transition-all duration-300 ${
-                  index === currentSlide
-                    ? 'bg-yellow-400 scale-125'
-                    : 'bg-yellow-400 bg-opacity-50 hover:bg-opacity-75'
-                }`}
-                aria-label={`Go to slide ${index + 1}`}
-                aria-current={index === currentSlide ? 'true' : undefined}
-              />
-            ))}
-          </div>
-        </>
-      ) : null}
-    </>
+        <button
+          type="button"
+          onClick={() => select(current + 1)}
+          className="flex h-8 w-8 items-center justify-center rounded-full text-white/80 transition-colors hover:bg-white/10 hover:text-yellow-300"
+          aria-label="Next slide"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+            <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+          </svg>
+        </button>
+      </div>
+    </div>
   );
 }

@@ -1,0 +1,360 @@
+/*
+ * Vcocnc admin theme.
+ * Everything is scoped to `.admin-shell` (rendered by AdminLayout), so the public
+ * site and the admin login page are untouched. Rules are intentionally unlayered so
+ * they win over Tailwind utilities, but they only touch cosmetic properties
+ * (radius, borders, shadows, colors, transitions) — never sizes or layout — so the
+ * existing 40+ admin pages keep their structure.
+ */
+
+.admin-shell {
+  --adm-ink: #0b0f17;
+  --adm-ink-2: #121826;
+  --adm-bg: #f4f5f7;
+  --adm-line: #e6e8ec;
+  --adm-line-soft: #eef0f3;
+  --adm-brand: #facc15;
+  --adm-focus: #2563eb;
+  --adm-radius: 14px;
+  --adm-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --adm-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px -14px rgba(15, 23, 42, 0.22);
+  --adm-shadow-hover: 0 2px 4px rgba(15, 23, 42, 0.05), 0 16px 32px -20px rgba(15, 23, 42, 0.35);
+
+  background: var(--adm-bg);
+  color: #111827;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ───────────────────────── Sidebar ───────────────────────── */
+
+.admin-sidebar {
+  background:
+    radial-gradient(120% 60% at 0% 0%, rgba(250, 204, 21, 0.08), transparent 55%),
+    linear-gradient(180deg, var(--adm-ink-2) 0%, var(--adm-ink) 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.04);
+  box-shadow: 8px 0 32px -24px rgba(0, 0, 0, 0.6);
+  color: #9ca3af;
+}
+
+.admin-logo-mark {
+  display: inline-flex;
+  height: 2.25rem;
+  width: 2.25rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.7rem;
+  background: linear-gradient(135deg, #fde047 0%, #eab308 100%);
+  color: #0b0f17;
+  font-weight: 900;
+  font-size: 1.05rem;
+  box-shadow: 0 6px 18px -8px rgba(250, 204, 21, 0.8), inset 0 -2px 0 rgba(0, 0, 0, 0.12);
+}
+
+.admin-nav-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  padding: 0 0.625rem;
+  border-radius: 0.65rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  transition: border-color 0.2s, background-color 0.2s;
+  cursor: text;
+}
+.admin-nav-search:focus-within {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(250, 204, 21, 0.45);
+}
+.admin-nav-search input {
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: #f3f4f6;
+  font-size: 0.8125rem;
+}
+.admin-nav-search input::placeholder { color: #6b7280; }
+
+.admin-nav-group + .admin-nav-group { margin-top: 0.85rem; }
+
+.admin-nav-heading {
+  margin: 0.5rem 0 0.35rem;
+  padding: 0 0.75rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #6b7280;
+  white-space: nowrap;
+}
+
+.admin-nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 2.375rem;
+  padding: 0 0.75rem;
+  border-radius: 0.65rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #a1a8b5;
+  transition: color 0.2s, background-color 0.2s;
+}
+.admin-nav-link:hover {
+  color: #f9fafb;
+  background: rgba(255, 255, 255, 0.05);
+}
+.admin-nav-link.is-active {
+  color: #fff;
+  font-weight: 600;
+  background: linear-gradient(90deg, rgba(250, 204, 21, 0.16) 0%, rgba(255, 255, 255, 0.04) 100%);
+  box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.14);
+}
+.admin-nav-link.is-active::before {
+  content: "";
+  position: absolute;
+  left: -0.75rem;
+  top: 50%;
+  height: 1.25rem;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--adm-brand);
+  transform: translateY(-50%);
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.7);
+}
+.admin-nav-icon {
+  height: 1.15rem;
+  width: 1.15rem;
+  flex-shrink: 0;
+  color: #6b7280;
+  transition: color 0.2s, transform 0.25s var(--adm-ease);
+}
+.admin-nav-link:hover .admin-nav-icon { color: #e5e7eb; transform: scale(1.06); }
+.admin-nav-link.is-active .admin-nav-icon { color: var(--adm-brand); }
+
+.admin-nav-badge {
+  display: inline-flex;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.35rem;
+  border-radius: 9999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+
+.admin-sidebar .admin-sidebar-scroll { scrollbar-color: rgba(255, 255, 255, 0.12) transparent; }
+.admin-sidebar .admin-sidebar-scroll::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, 0.12); }
+.admin-sidebar .admin-sidebar-scroll::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, 0.22); }
+
+/* Collapsed "rail" mode — desktop only, the mobile drawer always shows labels. */
+@media (min-width: 1024px) {
+  .admin-shell--rail .admin-rail-hide { display: none !important; }
+  .admin-shell--rail .admin-nav-link { justify-content: center; padding: 0; }
+  .admin-shell--rail .admin-nav-heading {
+    height: 1px;
+    margin: 0.6rem 0.75rem;
+    padding: 0;
+    background: rgba(255, 255, 255, 0.07);
+  }
+  .admin-shell--rail .admin-nav-badge {
+    position: absolute;
+    top: 0.1rem;
+    right: 0.35rem;
+    min-width: 1rem;
+    height: 1rem;
+    font-size: 0.6rem;
+  }
+}
+
+/* ───────────────────────── Top bar ───────────────────────── */
+
+.admin-topbar {
+  position: relative;
+  z-index: 30;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: saturate(180%) blur(12px);
+  -webkit-backdrop-filter: saturate(180%) blur(12px);
+  border-bottom: 1px solid var(--adm-line);
+}
+
+.admin-icon-btn {
+  position: relative;
+  display: inline-flex;
+  height: 2.25rem;
+  width: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: #6b7280;
+  transition: color 0.2s, background-color 0.2s;
+}
+.admin-icon-btn:hover { color: #111827; background: #f3f4f6; }
+
+.admin-seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 9999px;
+  background: #f1f2f4;
+  border: 1px solid var(--adm-line);
+}
+.admin-seg button {
+  min-width: 2rem;
+  height: 1.625rem;
+  padding: 0 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #6b7280;
+  transition: color 0.2s, background-color 0.2s, box-shadow 0.2s;
+}
+.admin-seg button:hover { color: #111827; }
+.admin-seg button.is-on {
+  background: #fff;
+  color: #111827;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
+@keyframes admin-bell {
+  0%, 100% { transform: rotate(0); }
+  10%, 30% { transform: rotate(-12deg); }
+  20%, 40% { transform: rotate(12deg); }
+  50% { transform: rotate(0); }
+}
+.admin-bell-ring { transform-origin: 50% 10%; animation: admin-bell 2.4s ease-in-out infinite; }
+
+@keyframes admin-pop-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.admin-pop { animation: admin-pop-in 0.22s var(--adm-ease) both; transform-origin: top right; }
+
+/* ───────────────────────── Page area ───────────────────────── */
+
+.admin-main { background: var(--adm-bg); scrollbar-gutter: stable; }
+
+@keyframes admin-page-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.admin-page { animation: admin-page-in 0.35s var(--adm-ease) both; }
+
+/* Page headings inside the content area */
+.admin-main h1.text-2xl,
+.admin-main h1.text-3xl { letter-spacing: -0.02em; font-weight: 800; }
+.admin-main h2.text-lg,
+.admin-main h3.text-lg { letter-spacing: -0.01em; }
+
+/* Panels / cards: white boxes with a shadow or a large radius. */
+.admin-main .bg-white.shadow:not(button):not(a):not(input):not(select):not(textarea),
+.admin-main .bg-white.shadow-md:not(button):not(a),
+.admin-main .bg-white.rounded-lg:not(button):not(a):not(input):not(select):not(textarea),
+.admin-main .bg-white.rounded-xl:not(button):not(a) {
+  border-radius: var(--adm-radius);
+  box-shadow: var(--adm-shadow);
+  border: 1px solid var(--adm-line);
+}
+.admin-main .bg-white.shadow.overflow-hidden,
+.admin-main .bg-white.rounded-lg.overflow-hidden { border-radius: var(--adm-radius); }
+
+/* Dashboard-like stat cards get a subtle hover lift. */
+.admin-main .grid > .bg-white.shadow,
+.admin-main .grid > .bg-white.rounded-lg {
+  transition: box-shadow 0.25s var(--adm-ease), transform 0.25s var(--adm-ease);
+}
+.admin-main .grid > .bg-white.shadow:hover,
+.admin-main .grid > .bg-white.rounded-lg:hover {
+  box-shadow: var(--adm-shadow-hover);
+  transform: translateY(-2px);
+}
+
+/* Tables */
+.admin-main table thead,
+.admin-main table thead.bg-gray-50,
+.admin-main table thead tr { background: #f8f9fb; }
+.admin-main table thead th {
+  color: #6b7280;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--adm-line);
+}
+.admin-main table tbody tr { transition: background-color 0.15s; }
+.admin-main table tbody tr:hover { background-color: #f9fafb; }
+.admin-main .divide-gray-200 > *,
+.admin-main .divide-gray-100 > * { border-color: var(--adm-line-soft); }
+.admin-main .divide-y.divide-gray-200 > :not(:last-child) { border-color: var(--adm-line-soft); }
+
+/* Form controls: softer border, smooth focus ring. Sizes are untouched. */
+.admin-main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]),
+.admin-main select,
+.admin-main textarea {
+  border-color: #d9dce2;
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+}
+.admin-main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):hover,
+.admin-main select:hover,
+.admin-main textarea:hover { border-color: #b8bdc7; }
+.admin-main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):focus,
+.admin-main select:focus,
+.admin-main textarea:focus {
+  outline: none;
+  border-color: var(--adm-focus);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+.admin-main input.rounded-md,
+.admin-main select.rounded-md,
+.admin-main textarea.rounded-md { border-radius: 0.5rem; }
+.admin-main input[type="checkbox"],
+.admin-main input[type="radio"] { accent-color: #2563eb; }
+
+/* Buttons */
+.admin-main button,
+.admin-main a { transition-property: color, background-color, border-color, box-shadow, transform, opacity; transition-duration: 0.18s; }
+.admin-main button.rounded-md,
+.admin-main a.rounded-md { border-radius: 0.55rem; }
+.admin-main button.bg-blue-600,
+.admin-main a.bg-blue-600,
+.admin-main button.bg-indigo-600,
+.admin-main a.bg-indigo-600 {
+  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.25), 0 6px 16px -10px rgba(37, 99, 235, 0.8);
+}
+.admin-main button.bg-green-600,
+.admin-main a.bg-green-600 { box-shadow: 0 6px 16px -10px rgba(22, 163, 74, 0.8); }
+.admin-main button.bg-red-600,
+.admin-main a.bg-red-600 { box-shadow: 0 6px 16px -10px rgba(220, 38, 38, 0.8); }
+.admin-main button:not(:disabled):active { transform: translateY(1px); }
+.admin-main button:disabled { cursor: not-allowed; }
+
+/* Status pills already use rounded-full; give them a crisper look. */
+.admin-main span.rounded-full.text-xs,
+.admin-main span.rounded-full.text-\[11px\] { font-weight: 600; letter-spacing: 0.01em; }
+
+/* Modals opened inside admin pages (fixed overlays) */
+.admin-main .fixed.inset-0 .bg-white.rounded-lg,
+.admin-main .fixed.inset-0 .bg-white.rounded-xl { box-shadow: 0 30px 80px -30px rgba(15, 23, 42, 0.5); }
+
+/* Thin scrollbars inside the content area */
+.admin-main { scrollbar-width: thin; scrollbar-color: #cdd1d8 transparent; }
+.admin-main::-webkit-scrollbar { width: 10px; height: 10px; }
+.admin-main::-webkit-scrollbar-thumb { background: #cdd1d8; border-radius: 9999px; border: 3px solid var(--adm-bg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-page,
+  .admin-pop,
+  .admin-bell-ring { animation: none !important; }
+  .admin-main .grid > .bg-white.shadow:hover,
+  .admin-main .grid > .bg-white.rounded-lg:hover { transform: none; }
+}

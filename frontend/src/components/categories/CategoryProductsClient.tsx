@@ -203,7 +203,7 @@ export default function CategoryProductsClient({
   return (
     <div>
       {/* Compact Single-Row Toolbar */}
-      <div className="bg-white rounded-lg shadow px-3.5 py-2.5 mb-4">
+      <div className="panel px-3.5 py-2.5 mb-4">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-700">
             <span>
@@ -310,7 +310,7 @@ export default function CategoryProductsClient({
       ) : products.length > 0 ? (
         <>
           {viewMode === 'grid' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mb-8">
+            <div className="product-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mb-8">
               {products.map((product: Product) => {
                 const priced = hasProductPrice(product);
                 const productHref = `/products/${toProductPathId(product.sku)}`;
@@ -319,7 +319,7 @@ export default function CategoryProductsClient({
                 return (
                   <div
                     key={product.id}
-                    className="flex h-full flex-col overflow-hidden rounded-xl border border-gray-200/80 bg-white shadow-sm transition-shadow hover:shadow-md"
+                    className="product-card flex h-full flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm"
                   >
                     <div className="relative">
                       <Link prefetch={false} href={productHref} className="block w-full overflow-hidden bg-gray-100">

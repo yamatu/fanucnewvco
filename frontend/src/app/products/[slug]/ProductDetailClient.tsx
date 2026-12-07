@@ -44,6 +44,7 @@ import {
 } from '@/lib/product-content';
 import { buildSemanticProductName } from '@/lib/product-seo';
 import { useCartStore } from '@/store/cart.store';
+import QuantityPicker from '@/components/cart/QuantityPicker';
 import { useRouter } from 'next/navigation';
 
 // The server normally passes the description already rendered from Markdown,
@@ -126,7 +127,11 @@ export default function ProductDetailClient({
   renderedDescriptionKey,
 }: ProductDetailClientProps) {
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
-  const [quantity] = useState(1);
+  const [quantity, setQuantity] = useState(1);
+  const [justAdded, setJustAdded] = useState(false);
+  const [showBuyBar, setShowBuyBar] = useState(false);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const justAddedTimer = useRef<number | undefined>(undefined);
 
   const [shippingCountry, setShippingCountry] = useState('');
   const [shippingQuote, setShippingQuote] = useState<ShippingQuote | null>(null);
@@ -308,12 +313,37 @@ export default function ProductDetailClient({
   const handleAddToCart = () => {
     if (product && hasProductPrice(product)) {
       addItem(product, quantity);
+      setJustAdded(true);
+      window.clearTimeout(justAddedTimer.current);
+      justAddedTimer.current = window.setTimeout(() => setJustAdded(false), 1800);
     }
   };
 
   const handleImageIndexChange = (index: number) => {
     setSelectedImageIndex(index);
   };
+
+  // Mobile buy bar: shown once the main action buttons have scrolled above the viewport.
+  const productId = product?.id;
+  useEffect(() => {
+    const el = actionsRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      ([entry]) => setShowBuyBar(!entry.isIntersecting && entry.boundingClientRect.top < 0),
+      { threshold: 0 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [productId]);
+
+  // Lets the floating cart / WhatsApp buttons move up above the bar.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('has-buy-bar', showBuyBar);
+    return () => root.classList.remove('has-buy-bar');
+  }, [showBuyBar]);
+
+  useEffect(() => () => window.clearTimeout(justAddedTimer.current), []);
 
   if (isLoading) {
     return (
@@ -502,14 +532,25 @@ export default function ProductDetailClient({
 
               {/* Actions — moved above specs */}
               {hasProductPrice(product) ? (
-                <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div ref={actionsRef} className="mt-6">
+                <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <span className="text-sm font-semibold text-gray-900">Quantity</span>
+                  <QuantityPicker value={quantity} onChange={setQuantity} label={`Quantity for ${product.sku}`} />
+                  {quantity > 1 && (
+                    <span className="text-sm text-gray-500">
+                      Subtotal <span className="font-bold tabular-nums text-gray-900">{formatCurrency(product.price * quantity)}</span>
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={handleAddToCart}
-                    className="inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-yellow-500 px-4 text-sm font-semibold text-black shadow-sm transition-colors hover:bg-yellow-600"
+                    aria-live="polite"
+                    className={`inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-semibold shadow-sm transition-colors active:scale-[0.98] ${justAdded ? 'bg-emerald-500 text-white hover:bg-emerald-600' : 'bg-yellow-500 text-black hover:bg-yellow-600'}`}
                   >
-                    <ShoppingCartIcon className="h-5 w-5 shrink-0" />
-                    <span>Add to Cart</span>
+                    {justAdded ? <CheckIcon className="h-5 w-5 shrink-0" /> : <ShoppingCartIcon className="h-5 w-5 shrink-0" />}
+                    <span>{justAdded ? 'Added to Cart' : quantity > 1 ? `Add ${quantity} to Cart` : 'Add to Cart'}</span>
                   </button>
                   <button
                     type="button"
@@ -537,8 +578,9 @@ export default function ProductDetailClient({
                     <span>WhatsApp Us</span>
                   </button>
                 </div>
+                </div>
               ) : (
-                <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div ref={actionsRef} className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={handleOpenQuoteModal}
@@ -919,11 +961,64 @@ export default function ProductDetailClient({
         onClick={handleOpenQuoteModal}
         aria-label={`Request quote for ${product.sku}`}
         title={`Quick quote for ${product.sku}`}
-        className="group/float fixed right-6 bottom-[6.25rem] z-40 inline-flex items-center gap-2 rounded-full bg-gray-900 px-4 py-3 text-sm font-semibold text-white shadow-2xl ring-2 ring-yellow-400/90 transition-all duration-200 hover:scale-105 hover:bg-yellow-500 hover:text-black active:scale-95"
+        className="fab-quote group/float fixed z-40 hidden lg:inline-flex items-center gap-2 rounded-full bg-gray-900 px-4 py-3 text-sm font-semibold text-white shadow-2xl ring-2 ring-yellow-400/90 transition-all duration-200 hover:scale-105 hover:bg-yellow-500 hover:text-black active:scale-95"
       >
         <EnvelopeIcon className="h-5 w-5 shrink-0 text-yellow-400 transition-colors group-hover/float:text-black" />
         <span className="hidden sm:inline">Get Quote</span>
       </button>
+
+      {/* Mobile sticky buy bar (appears after the main buttons scroll away) */}
+      <div className={`buy-bar ${showBuyBar ? 'is-visible' : ''}`} aria-hidden={!showBuyBar}>
+        {hasProductPrice(product) ? (
+          <div className="mx-auto flex max-w-3xl items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-mono text-[11px] text-gray-500">
+                {product.sku}{quantity > 1 ? ` · Qty ${quantity}` : ''}
+              </p>
+              <p className="text-lg font-bold leading-tight tabular-nums text-gray-900">
+                {formatCurrency(product.price * quantity)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleAddToCart}
+              tabIndex={showBuyBar ? 0 : -1}
+              className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition-colors active:scale-95 ${justAdded ? 'bg-emerald-500 text-white' : 'bg-yellow-400 text-black'}`}
+            >
+              {justAdded ? <CheckIcon className="h-5 w-5" /> : <ShoppingCartIcon className="h-5 w-5" />}
+              <span>{justAdded ? 'Added' : 'Add to Cart'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleBuyNow}
+              tabIndex={showBuyBar ? 0 : -1}
+              className="inline-flex h-11 shrink-0 items-center rounded-full bg-gray-900 px-4 text-sm font-bold text-white transition-transform active:scale-95"
+            >
+              Buy Now
+            </button>
+          </div>
+        ) : (
+          <div className="mx-auto flex max-w-3xl items-center gap-2">
+            <button
+              type="button"
+              onClick={handleOpenQuoteModal}
+              tabIndex={showBuyBar ? 0 : -1}
+              className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-gray-900 px-4 text-sm font-bold text-white transition-transform active:scale-95"
+            >
+              <EnvelopeIcon className="h-5 w-5 text-yellow-400" />
+              Contact for quote
+            </button>
+            <button
+              type="button"
+              onClick={handleWhatsAppInquiry}
+              tabIndex={showBuyBar ? 0 : -1}
+              className="inline-flex h-11 shrink-0 items-center rounded-full bg-green-600 px-4 text-sm font-bold text-white transition-transform active:scale-95"
+            >
+              WhatsApp
+            </button>
+          </div>
+        )}
+      </div>
     </Layout>
   );
 }

@@ -61,14 +61,15 @@ export function ServicesSection({ content }: Props) {
       : base.ctaPrimary,
   };
   return (
-    <section className="py-20 bg-white">
+    <section className="py-20 lg:py-24 bg-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
-        <div className="text-center mb-16">
-          <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">
+        <div className="text-center mb-14">
+          <p className="section-kicker mb-4">What We Do</p>
+          <h2 className="section-title mb-5">
             {data.headerTitle}
           </h2>
-          <p className="text-xl text-gray-600 max-w-3xl mx-auto">
+          <p className="section-lead max-w-3xl mx-auto">
             {data.headerDescription}
           </p>
         </div>
@@ -80,13 +81,13 @@ export function ServicesSection({ content }: Props) {
             return (
               <div
                 key={service.id}
-                className="bg-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-2 overflow-hidden group"
+                className="site-card site-card-hover overflow-hidden group"
               >
                 <div className="p-8">
                   <div
                     className={`${
                       service.color || 'bg-yellow-500'
-                    } p-4 rounded-full w-16 h-16 mb-6 flex items-center justify-center group-hover:scale-110 transition-transform duration-300`}
+                    } p-4 rounded-2xl w-14 h-14 mb-6 flex items-center justify-center shadow-lg shadow-black/10 group-hover:scale-110 group-hover:-rotate-3 transition-transform duration-300`}
                   >
                     <Icon className="h-8 w-8 text-white" />
                   </div>
@@ -102,7 +103,7 @@ export function ServicesSection({ content }: Props) {
                   <ul className="space-y-2 mb-6">
                     {(service.features || []).map((feature, index) => (
                       <li key={index} className="flex items-center text-sm text-gray-600">
-                        <div className="w-2 h-2 bg-yellow-500 rounded-full mr-3 flex-shrink-0"></div>
+                        <div className="w-1.5 h-1.5 bg-yellow-500 rounded-full mr-3 flex-shrink-0 ring-4 ring-yellow-100"></div>
                         {feature}
                       </li>
                     ))}
@@ -124,7 +125,7 @@ export function ServicesSection({ content }: Props) {
         </div>
 
         {/* Process Section */}
-        <div className="bg-gray-50 rounded-2xl p-8 md:p-12">
+        <div className="section-alt rounded-3xl border border-gray-200/70 p-8 md:p-12">
           <div className="text-center mb-12">
             <h3 className="text-2xl md:text-3xl font-bold text-gray-900 mb-4">
               {data.processTitle}
@@ -138,7 +139,7 @@ export function ServicesSection({ content }: Props) {
             {data.processSteps.map((step, index) => (
               <div key={index} className="text-center relative">
                 {/* Step Number */}
-                <div className="bg-yellow-500 text-black w-16 h-16 rounded-full flex items-center justify-center text-xl font-bold mx-auto mb-4">
+                <div className="relative z-10 bg-gradient-to-b from-yellow-300 to-yellow-500 text-black w-16 h-16 rounded-2xl flex items-center justify-center text-xl font-black mx-auto mb-4 shadow-[0_12px_24px_-12px_rgba(234,179,8,0.9)] ring-4 ring-white">
                   {step.step}
                 </div>
 
@@ -161,40 +162,40 @@ export function ServicesSection({ content }: Props) {
 
         {/* CTA Section */}
         <div className="text-center mt-16">
-          <div className="bg-gradient-to-r from-yellow-500 to-yellow-600 rounded-2xl p-8 md:p-12 text-black">
+          <div className="ink-panel p-8 md:p-12 text-white">
             <div className="max-w-3xl mx-auto">
-              <h3 className="text-2xl md:text-3xl font-bold mb-4">
+              <h3 className="text-2xl md:text-3xl font-extrabold tracking-tight mb-4">
                 {data.ctaTitle}
               </h3>
-              <p className="text-gray-900 mb-8 text-lg">
+              <p className="text-gray-300 mb-8 text-lg">
                 {data.ctaDescription}
               </p>
 
               <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <Link
                   href={data.ctaPrimary?.href || '/contact'}
-                  className="bg-black text-yellow-400 hover:bg-gray-800 px-8 py-4 rounded-lg font-semibold transition-colors duration-300 flex items-center justify-center"
+                  className="btn-brand h-12 px-8"
                 >
-                  <PhoneIcon className="h-5 w-5 mr-2" />
+                  <PhoneIcon className="h-5 w-5" />
                   {data.ctaPrimary?.text || 'Contact Us Today'}
                 </Link>
 
                 <Link
                   href={data.ctaSecondary?.href || '/products'}
-                  className="border-2 border-black text-black hover:bg-black hover:text-yellow-400 px-8 py-4 rounded-lg font-semibold transition-colors duration-300 flex items-center justify-center"
+                  className="btn-ghost-light h-12 px-8"
                 >
-                  <CogIcon className="h-5 w-5 mr-2" />
+                  <CogIcon className="h-5 w-5" />
                   {data.ctaSecondary?.text || 'Browse Products'}
                 </Link>
               </div>
 
               {/* Contact Info */}
-              <div className="flex flex-col md:flex-row justify-center items-center space-y-4 md:space-y-0 md:space-x-8 mt-8 pt-8 border-t border-yellow-700">
+              <div className="flex flex-col md:flex-row justify-center items-center space-y-4 md:space-y-0 md:space-x-8 mt-8 pt-8 border-t border-white/10">
                 {(data.ctaBadges || []).slice(0, 3).map((txt, idx) => {
                   const Icon = idx === 0 ? ClockIcon : idx === 1 ? GlobeAltIcon : ShieldCheckIcon;
                   return (
-                    <div key={idx} className="flex items-center text-gray-900">
-                      <Icon className="h-5 w-5 mr-2" />
+                    <div key={idx} className="flex items-center text-gray-300">
+                      <Icon className="h-5 w-5 mr-2 text-yellow-400" />
                       <span>{txt}</span>
                     </div>
                   );

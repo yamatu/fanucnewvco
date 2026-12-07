@@ -57,7 +57,7 @@ export default function FooterSocialLinks() {
             rel="me noopener noreferrer"
             aria-label={`Follow Vcocnc on ${name}`}
             title={name}
-            className={`flex h-10 w-10 items-center justify-center rounded-md border border-gray-700 text-gray-300 transition-colors ${hoverClass}`}
+            className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/15 text-gray-300 transition-all duration-300 hover:-translate-y-0.5 ${hoverClass}`}
           >
             <Icon className="h-5 w-5" />
           </a>
