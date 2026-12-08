@@ -108,6 +108,11 @@ export default function ProductReviews({ productId, reviews }: ProductReviewsPro
   const returnPath = mounted ? `${window.location.pathname}#reviews` : '/account';
   const loginHref = `/login?returnUrl=${encodeURIComponent(returnPath)}`;
 
+  // With no approved reviews this block is an empty template repeated on every
+  // product page. Hide it for guests and crawlers; signed-in customers still get
+  // the form to leave the first review.
+  if (count === 0 && !loggedIn) return null;
+
   return (
     <section id="reviews" className="scroll-mt-24">
       <h2 className="text-xl font-semibold text-gray-900 mb-4">{t('product.reviews')}</h2>

@@ -6,6 +6,7 @@ import { CategoryService } from '@/services/category.service';
 import type { Category, CategoryNavigationNode, Product } from '@/types';
 import { buildCompactSidebarTree, toSlimListingProduct } from '@/lib/category-listing';
 import { getSiteUrl } from '@/lib/url';
+import { DEFAULT_OG_IMAGE } from '@/lib/seo';
 import { toProductPathId } from '@/lib/utils';
 import ProductsPageClient from './ProductsPageClient';
 import ScrollRestorer from '@/components/common/ScrollRestorer';
@@ -145,6 +146,7 @@ export async function generateMetadata({ searchParams }: {
           description,
           type: 'website',
           url: catUrl,
+          images: [DEFAULT_OG_IMAGE],
         },
         alternates: {
           canonical: catUrl,
@@ -173,6 +175,7 @@ export async function generateMetadata({ searchParams }: {
       description,
       type: 'website',
       url: `${baseUrl}/products`,
+      images: [DEFAULT_OG_IMAGE],
     },
     alternates: {
       canonical: `${baseUrl}/products`,

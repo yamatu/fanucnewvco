@@ -66,6 +66,10 @@ const nextConfig: NextConfig = {
   // Do not advertise the framework via the X-Powered-By response header.
   poweredByHeader: false,
 
+  // Resolve metadata before streaming for every user agent, so <title>,
+  // description, canonical and robots always land inside <head>.
+  htmlLimitedBots: /.*/,
+
   // Note: experimental.inlineCss was evaluated and rejected: Next 15 embeds the
   // CSS both in <style> and in the RSC payload, so every HTML response grew
   // from ~30 KB to ~72 KB gzip while the stylesheet is cacheable on its own.
