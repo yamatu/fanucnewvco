@@ -1,15 +1,16 @@
-'use client';
+"use client";
 
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import {
   CubeIcon,
   ShoppingBagIcon,
   UsersIcon,
   CurrencyDollarIcon,
-  ArrowUpIcon,
-  ArrowDownIcon,
-  EyeIcon,
-  PhotoIcon
+  TagIcon,
+  ArrowUpRightIcon,
+  PlusIcon,
+  ChartBarIcon,
 } from '@heroicons/react/24/outline';
 import AdminLayout from '@/components/admin/AdminLayout';
 import { DashboardService } from '@/services';
@@ -34,78 +35,68 @@ const emptyStats = {
   total_purchase_links: 0,
 };
 
-function StatCard({ title, value, change, changeType, icon: Icon, color }: any) {
-  const { locale, t } = useAdminI18n();
-  return (
-    <div className="bg-white rounded-lg shadow p-6">
-      <div className="flex items-center">
-        <div className={`flex-shrink-0 p-3 rounded-md ${color}`}>
-          <Icon className="h-6 w-6 text-white" />
-        </div>
-        <div className="ml-5 w-0 flex-1">
-          <dl>
-            <dt className="text-sm font-medium text-gray-500 truncate">{title}</dt>
-            <dd className="flex items-baseline">
-              <div className="text-2xl font-semibold text-gray-900">{value}</div>
-              {change && (
-                <div className={`ml-2 flex items-baseline text-sm font-semibold ${
-                  changeType === 'increase' ? 'text-green-600' : 'text-red-600'
-                }`}>
-                  {changeType === 'increase' ? (
-                    <ArrowUpIcon className="self-center flex-shrink-0 h-4 w-4" />
-                  ) : (
-                    <ArrowDownIcon className="self-center flex-shrink-0 h-4 w-4" />
-                  )}
-                  <span className="sr-only">
-                    {changeType === 'increase'
-                      ? t('dashboard.change.increase', locale === 'zh' ? '增加' : 'Increased')
-                      : t('dashboard.change.decrease', locale === 'zh' ? '减少' : 'Decreased')}{' '}
-                    {t('dashboard.change.by', locale === 'zh' ? '幅度' : 'by')}
-                  </span>
-                  {change}%
-                </div>
-              )}
-            </dd>
-          </dl>
-        </div>
+function MetricCard({
+  label,
+  value,
+  sub,
+  icon: Icon,
+  href,
+}: {
+  label: string;
+  value: string | number;
+  sub?: string;
+  icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
+  href?: string;
+}) {
+  const inner = (
+    <div className="group flex flex-col justify-between rounded-[10px] border border-zinc-200 bg-white p-5 transition hover:border-zinc-300">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium text-zinc-500">{label}</span>
+        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-zinc-50 text-zinc-500 ring-1 ring-zinc-200/70 transition group-hover:text-zinc-900">
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        </span>
       </div>
+      <div className="mt-3 flex items-baseline justify-between gap-2">
+        <span className="text-2xl font-semibold tracking-tight text-zinc-950 tabular-nums">
+          {value}
+        </span>
+        {href && (
+          <ArrowUpRightIcon className="h-3.5 w-3.5 text-zinc-300 transition group-hover:text-zinc-700" />
+        )}
+      </div>
+      {sub && <p className="mt-1.5 text-xs text-zinc-400 tabular-nums">{sub}</p>}
     </div>
   );
+  return href ? <Link href={href} prefetch={false}>{inner}</Link> : inner;
 }
 
 export default function AdminDashboard() {
   const { locale, t } = useAdminI18n();
-  // Fetch dashboard stats from API
-  const {
-    data: dashboardData,
-    isLoading: isStatsLoading,
-    error: statsError,
-  } = useQuery({
+  const zh = locale === 'zh';
+
+  const { data: dashboardData, isLoading: isStatsLoading } = useQuery({
     queryKey: queryKeys.dashboard.stats(),
     queryFn: DashboardService.getDashboardStats,
   });
 
-  // Fetch recent orders
   const {
     data: ordersData,
     isLoading: isRecentOrdersLoading,
     error: recentOrdersError,
   } = useQuery({
     queryKey: ['dashboard', 'recent-orders', { includePending: false }],
-    queryFn: () => DashboardService.getRecentOrders(5, false),
+    queryFn: () => DashboardService.getRecentOrders(6, false),
   });
 
-  // Fetch top products
   const {
     data: productsData,
     isLoading: isTopProductsLoading,
     error: topProductsError,
   } = useQuery({
     queryKey: ['dashboard', 'top-products', 30],
-    queryFn: () => DashboardService.getTopProducts(5, 30),
+    queryFn: () => DashboardService.getTopProducts(6, 30),
   });
 
-  // Fetch revenue data
   const { data: revenueData } = useQuery({
     queryKey: ['dashboard', 'revenue', 'month'],
     queryFn: () => DashboardService.getRevenueData('month'),
@@ -114,31 +105,64 @@ export default function AdminDashboard() {
   const stats = dashboardData ?? emptyStats;
   const recentOrders = ordersData ?? [];
   const topProducts = productsData ?? [];
+  const series = Array.isArray(revenueData) ? revenueData : [];
+  const maxRevenue = Math.max(...series.map((d) => Number(d.revenue || 0)), 1);
+  const seriesTotal = series.reduce((sum, d) => sum + Number(d.revenue || 0), 0);
+  const seriesOrders = series.reduce((sum, d) => sum + Number(d.orders || 0), 0);
 
-  const getOrderStatusLabel = (status: string) => {
+  const activePct =
+    stats.total_products > 0
+      ? Math.round((stats.active_products / stats.total_products) * 100)
+      : 0;
+
+  const getOrderStatusMeta = (status: string) => {
     const s = String(status || '').toLowerCase();
-    if (s === 'pending') return t('orders.status.pending', locale === 'zh' ? '待处理' : 'Pending');
-    if (s === 'processing') return t('orders.status.processing', locale === 'zh' ? '处理中' : 'Processing');
-    if (s === 'shipped') return t('orders.status.shipped', locale === 'zh' ? '已发货' : 'Shipped');
-    if (s === 'delivered' || s === 'completed') return t('orders.status.delivered', locale === 'zh' ? '已送达' : 'Delivered');
-    if (s === 'cancelled') return t('orders.status.cancelled', locale === 'zh' ? '已取消' : 'Cancelled');
-    return status;
+    if (s === 'delivered' || s === 'completed') {
+      return {
+        label: t('orders.status.delivered', zh ? '已送达' : 'Delivered'),
+        dot: 'bg-emerald-500',
+        cls: 'text-emerald-700 bg-emerald-50 border-emerald-200/70',
+      };
+    }
+    if (s === 'shipped') {
+      return {
+        label: t('orders.status.shipped', zh ? '已发货' : 'Shipped'),
+        dot: 'bg-sky-500',
+        cls: 'text-sky-700 bg-sky-50 border-sky-200/70',
+      };
+    }
+    if (s === 'processing' || s === 'confirmed') {
+      return {
+        label: t('orders.status.processing', zh ? '处理中' : 'Processing'),
+        dot: 'bg-zinc-700',
+        cls: 'text-zinc-700 bg-zinc-100 border-zinc-200',
+      };
+    }
+    if (s === 'cancelled') {
+      return {
+        label: t('orders.status.cancelled', zh ? '已取消' : 'Cancelled'),
+        dot: 'bg-rose-500',
+        cls: 'text-rose-700 bg-rose-50 border-rose-200/70',
+      };
+    }
+    return {
+      label: t('orders.status.pending', zh ? '待处理' : 'Pending'),
+      dot: 'bg-amber-500',
+      cls: 'text-amber-700 bg-amber-50 border-amber-200/70',
+    };
   };
-
-  const dashboardCards = DashboardService.getDashboardCards(stats);
 
   if (isStatsLoading) {
     return (
       <AdminLayout>
-        <div className="space-y-6">
-          <div className="animate-pulse">
-            <div className="h-8 bg-gray-200 rounded w-1/4 mb-4"></div>
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="bg-gray-200 h-24 rounded-lg"></div>
-              ))}
-            </div>
+        <div className="space-y-6 animate-pulse">
+          <div className="h-7 w-44 rounded-md bg-zinc-200/80" />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-28 rounded-[10px] border border-zinc-200 bg-white p-5" />
+            ))}
           </div>
+          <div className="h-52 rounded-[10px] border border-zinc-200 bg-white p-5" />
         </div>
       </AdminLayout>
     );
@@ -147,305 +171,273 @@ export default function AdminDashboard() {
   return (
     <AdminLayout>
       <div className="space-y-6">
-        {/* Page Header */}
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">{t('nav.dashboard', 'Dashboard')}</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            {t(
-              'dashboard.welcome',
-              locale === 'zh' ? '欢迎回来！这里是今天店铺的最新情况。' : "Welcome back! Here's what's happening with your FANUC store today."
-            )}
-          </p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-zinc-950">
+              {t('nav.dashboard', zh ? '概览' : 'Overview')}
+            </h1>
+            <p className="mt-0.5 text-sm text-zinc-500">
+              {zh ? '店铺核心指标、营收趋势与近期订单动态。' : 'Store metrics, 30-day revenue trend, and recent activity.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/admin/analytics"
+              prefetch={false}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 hover:text-zinc-950"
+            >
+              <ChartBarIcon className="h-3.5 w-3.5" />
+              {zh ? '访客分析' : 'Analytics'}
+            </Link>
+            <Link
+              href="/admin/products/new"
+              prefetch={false}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-2 text-xs font-medium text-white transition hover:bg-zinc-800"
+            >
+              <PlusIcon className="h-3.5 w-3.5" />
+              {zh ? '新增商品' : 'New Product'}
+            </Link>
+          </div>
         </div>
 
-        {/* Stats Grid */}
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard
-            title={t('dashboard.card.totalProducts', locale === 'zh' ? '产品总数' : 'Total Products')}
-            value={stats.total_products.toLocaleString()}
-            change={5.2}
-            changeType="increase"
-            icon={CubeIcon}
-            color="bg-blue-500"
-          />
-          <StatCard
-            title={t('dashboard.card.activeProducts', locale === 'zh' ? '启用产品' : 'Active Products')}
-            value={stats.active_products.toLocaleString()}
-            change={3.1}
-            changeType="increase"
-            icon={CubeIcon}
-            color="bg-green-500"
-          />
-          <StatCard
-            title={t('dashboard.card.totalOrders', locale === 'zh' ? '订单总数' : 'Total Orders')}
-            value={stats.total_orders.toLocaleString()}
-            change={12.5}
-            changeType="increase"
-            icon={ShoppingBagIcon}
-            color="bg-purple-500"
-          />
-          <StatCard
-            title={t('dashboard.card.pendingOrders', locale === 'zh' ? '待处理订单' : 'Pending Orders')}
-            value={stats.pending_orders.toLocaleString()}
-            change={-2.3}
-            changeType="decrease"
-            icon={ShoppingBagIcon}
-            color="bg-yellow-500"
-          />
-        </div>
-
-        {/* Secondary Stats Grid */}
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard
-            title={t('dashboard.card.totalRevenue', locale === 'zh' ? '累计营收' : 'Total Revenue')}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <MetricCard
+            label={t('dashboard.card.totalRevenue', zh ? '累计营收' : 'Total Revenue')}
             value={formatCurrency(stats.total_revenue)}
-            change={8.1}
-            changeType="increase"
+            sub={zh ? `本月 ${formatCurrency(stats.monthly_revenue)}` : `${formatCurrency(stats.monthly_revenue)} this month`}
             icon={CurrencyDollarIcon}
-            color="bg-emerald-500"
+            href="/admin/orders"
           />
-          <StatCard
-            title={t('dashboard.card.monthlyRevenue', locale === 'zh' ? '本月营收' : 'Monthly Revenue')}
-            value={formatCurrency(stats.monthly_revenue)}
-            change={15.2}
-            changeType="increase"
-            icon={CurrencyDollarIcon}
-            color="bg-indigo-500"
+          <MetricCard
+            label={t('dashboard.card.totalOrders', zh ? '已支付订单' : 'Paid Orders')}
+            value={stats.total_orders.toLocaleString()}
+            sub={
+              zh
+                ? `本月 ${stats.monthly_orders} 单 · 待处理 ${stats.pending_orders} 单`
+                : `${stats.monthly_orders} this month · ${stats.pending_orders} pending`
+            }
+            icon={ShoppingBagIcon}
+            href="/admin/orders"
           />
-          <StatCard
-            title={t('dashboard.card.totalCategories', locale === 'zh' ? '分类总数' : 'Total Categories')}
-            value={stats.total_categories.toLocaleString()}
-            change={1.0}
-            changeType="increase"
+          <MetricCard
+            label={t('dashboard.card.totalProducts', zh ? '商品总数' : 'Total Products')}
+            value={stats.total_products.toLocaleString()}
+            sub={
+              zh
+                ? `在售 ${stats.active_products.toLocaleString()} (${activePct}%) · 精选 ${stats.featured_products.toLocaleString()}`
+                : `${stats.active_products.toLocaleString()} active (${activePct}%) · ${stats.featured_products.toLocaleString()} featured`
+            }
             icon={CubeIcon}
-            color="bg-pink-500"
+            href="/admin/products"
           />
-          <StatCard
-            title={t('dashboard.card.activeUsers', locale === 'zh' ? '活跃用户' : 'Active Users')}
-            value={stats.active_users}
-            change={2.3}
-            changeType="increase"
-            icon={UsersIcon}
-            color="bg-orange-500"
+          <MetricCard
+            label={t('dashboard.card.totalCategories', zh ? '分类与成员' : 'Catalog & Team')}
+            value={stats.total_categories.toLocaleString()}
+            sub={
+              zh
+                ? `商品分类 · ${stats.active_users} 位活跃管理员`
+                : `categories · ${stats.active_users} active admins`
+            }
+            icon={TagIcon}
+            href="/admin/categories"
           />
         </div>
 
-        {/* Charts and Tables */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {/* Recent Orders */}
-          <div className="bg-white shadow rounded-lg">
-            <div className="px-6 py-4 border-b border-gray-200">
-              <h3 className="text-lg font-medium text-gray-900">{t('dashboard.recentOrders', locale === 'zh' ? '最近订单' : 'Recent Orders')}</h3>
+        <div className="rounded-[10px] border border-zinc-200 bg-white p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-950">
+                {zh ? '近 30 天营收趋势' : '30-Day Revenue'}
+              </h2>
+              <p className="mt-0.5 text-xs text-zinc-400">
+                {zh
+                  ? `近 30 天成交 ${formatCurrency(seriesTotal)} · ${seriesOrders} 笔已支付订单`
+                  : `${formatCurrency(seriesTotal)} across ${seriesOrders} paid orders`}
+              </p>
             </div>
-              <div className="overflow-hidden">
+            <Link
+              href="/admin/orders"
+              prefetch={false}
+              className="text-xs font-medium text-zinc-500 transition hover:text-zinc-950"
+            >
+              {zh ? '查看订单明细 →' : 'View orders →'}
+            </Link>
+          </div>
+          <div className="mt-5 flex h-28 items-end gap-1" aria-label={zh ? '近 30 天营收柱状图' : '30-day revenue bars'}>
+            {series.length > 0 ? (
+              series.map((point, idx) => {
+                const val = Number(point.revenue || 0);
+                const pct = val > 0 ? Math.max(8, Math.round((val / maxRevenue) * 100)) : 4;
+                return (
+                  <div
+                    key={`${point.month}-${idx}`}
+                    className="group relative flex h-full flex-1 items-end"
+                    title={`${point.month}: ${formatCurrency(val)} (${point.orders} ${zh ? '单' : 'orders'})`}
+                  >
+                    <div
+                      className={`w-full rounded-t-[3px] transition-colors ${
+                        val > 0
+                          ? 'bg-zinc-900 group-hover:bg-zinc-600'
+                          : 'bg-zinc-100 group-hover:bg-zinc-200'
+                      }`}
+                      style={{ height: `${pct}%` }}
+                    />
+                  </div>
+                );
+              })
+            ) : (
+              <div className="flex h-full w-full items-center justify-center text-xs text-zinc-400">
+                {zh ? '暂无营收数据' : 'No revenue data yet'}
+              </div>
+            )}
+          </div>
+          {series.length > 1 && (
+            <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-400 tabular-nums">
+              <span>{series[0]?.month}</span>
+              <span>{series[Math.floor(series.length / 2)]?.month}</span>
+              <span>{series[series.length - 1]?.month}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div className="rounded-[10px] border border-zinc-200 bg-white">
+            <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3.5">
+              <h3 className="text-sm font-semibold text-zinc-950">
+                {t('dashboard.recentOrders', zh ? '最近订单' : 'Recent Orders')}
+              </h3>
+              <Link
+                href="/admin/orders"
+                prefetch={false}
+                className="text-xs font-medium text-zinc-500 transition hover:text-zinc-950"
+              >
+                {zh ? '全部' : 'All'}
+              </Link>
+            </div>
+            <div className="divide-y divide-zinc-100">
               {isRecentOrdersLoading ? (
-                <div className="p-6 text-sm text-gray-500">{t('common.loading', locale === 'zh' ? '加载中...' : 'Loading...')}</div>
+                <div className="px-5 py-8 text-center text-xs text-zinc-400">
+                  {zh ? '加载中…' : 'Loading…'}
+                </div>
               ) : recentOrdersError ? (
-                <div className="p-6 text-sm text-red-600">
-                  {t('dashboard.recentOrdersFailed', locale === 'zh' ? '加载最近订单失败。' : 'Failed to load recent orders.')}
+                <div className="px-5 py-8 text-center text-xs text-rose-600">
+                  {zh ? '加载最近订单失败' : 'Failed to load recent orders'}
                 </div>
               ) : recentOrders.length === 0 ? (
-                <div className="p-6 text-sm text-gray-500">
-                  {t('dashboard.recentOrdersEmpty', locale === 'zh' ? '暂无最近订单。' : 'No recent orders yet.')}
+                <div className="px-5 py-10 text-center text-xs text-zinc-400">
+                  {zh ? '暂无已支付订单' : 'No paid orders yet'}
                 </div>
               ) : (
-              <ul className="divide-y divide-gray-200">
-                {recentOrders.map((order) => (
-                  <li key={order.id} className="px-6 py-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-gray-900 truncate">
-                          {order.order_number}
+                recentOrders.map((order: any) => {
+                  const st = getOrderStatusMeta(order.status);
+                  return (
+                    <Link
+                      key={order.id}
+                      href={`/admin/orders/${order.id}`}
+                      prefetch={false}
+                      className="flex items-center justify-between gap-3 px-5 py-3 transition hover:bg-zinc-50"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-zinc-900">
+                          #{order.order_number || order.id}
                         </p>
-                        <p className="text-sm text-gray-500 truncate">
-                          {order.customer_name} • {order.customer_email}
+                        <p className="truncate text-xs text-zinc-400">
+                          {order.customer_name || order.customer_email}
                         </p>
                       </div>
-                      <div className="flex items-center space-x-4">
-                        <div className="text-right">
-                          <p className="text-sm font-medium text-gray-900">
-                            {formatCurrency(order.total_amount)}
-                          </p>
-                          <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                            order.status === 'delivered' || order.status === 'completed'
-                              ? 'bg-green-100 text-green-800'
-                              : order.status === 'pending'
-                              ? 'bg-yellow-100 text-yellow-800'
-                              : 'bg-blue-100 text-blue-800'
-                          }`}>
-                            {getOrderStatusLabel(order.status)}
-                          </span>
-                        </div>
-                        <a
-                          href={`/admin/orders/${order.id}`}
-                          className="text-gray-400 hover:text-gray-500"
-                          aria-label={t('common.view', locale === 'zh' ? '查看' : 'View')}
+                      <div className="flex shrink-0 items-center gap-3">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${st.cls}`}
                         >
-                          <EyeIcon className="h-5 w-5" />
-                        </a>
+                          <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />
+                          {st.label}
+                        </span>
+                        <span className="text-sm font-semibold text-zinc-950 tabular-nums">
+                          {formatCurrency(order.total_amount || 0)}
+                        </span>
                       </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+                    </Link>
+                  );
+                })
               )}
-            </div>
-            <div className="px-6 py-3 border-t border-gray-200">
-              <a href="/admin/orders" className="text-sm font-medium text-blue-600 hover:text-blue-500">
-                {t('dashboard.viewAllOrders', locale === 'zh' ? '查看全部订单 →' : 'View all orders →')}
-              </a>
             </div>
           </div>
 
-          {/* Top Products */}
-          <div className="bg-white shadow rounded-lg">
-            <div className="px-6 py-4 border-b border-gray-200">
-              <h3 className="text-lg font-medium text-gray-900">{t('dashboard.topProducts', locale === 'zh' ? '热销产品' : 'Top Products')}</h3>
+          <div className="rounded-[10px] border border-zinc-200 bg-white">
+            <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3.5">
+              <h3 className="text-sm font-semibold text-zinc-950">
+                {t('dashboard.topProducts', zh ? '近 30 天热销商品' : 'Top Products (30d)')}
+              </h3>
+              <Link
+                href="/admin/products"
+                prefetch={false}
+                className="text-xs font-medium text-zinc-500 transition hover:text-zinc-950"
+              >
+                {zh ? '商品库' : 'Catalog'}
+              </Link>
             </div>
-              <div className="overflow-hidden">
+            <div className="divide-y divide-zinc-100">
               {isTopProductsLoading ? (
-                <div className="p-6 text-sm text-gray-500">{t('common.loading', locale === 'zh' ? '加载中...' : 'Loading...')}</div>
+                <div className="px-5 py-8 text-center text-xs text-zinc-400">
+                  {zh ? '加载中…' : 'Loading…'}
+                </div>
               ) : topProductsError ? (
-                <div className="p-6 text-sm text-red-600">
-                  {t('dashboard.topProductsFailed', locale === 'zh' ? '加载热销产品失败。' : 'Failed to load top products.')}
+                <div className="px-5 py-8 text-center text-xs text-rose-600">
+                  {zh ? '加载热销商品失败' : 'Failed to load top products'}
                 </div>
               ) : topProducts.length === 0 ? (
-                <div className="p-6 text-sm text-gray-500">{t('dashboard.topProductsEmpty', locale === 'zh' ? '暂无销量数据。' : 'No sales data yet.')}</div>
+                <div className="px-5 py-10 text-center text-xs text-zinc-400">
+                  {zh ? '近 30 天暂无成交商品' : 'No product sales in the last 30 days'}
+                </div>
               ) : (
-              <ul className="divide-y divide-gray-200">
-                {topProducts.map((item, index) => (
-                  <li key={item.id || index} className="px-6 py-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-3">
-                        <div className="flex-shrink-0">
-                          <div className="w-8 h-8 bg-gray-200 rounded-full flex items-center justify-center">
-                            <span className="text-sm font-medium text-gray-600">
-                              #{index + 1}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-gray-900 truncate">
-                            {item.name}
-                          </p>
-                          <p className="text-sm text-gray-500">
-                            {t('products.field.skuLabel', locale === 'zh' ? 'SKU：' : 'SKU:')} {item.sku}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-sm font-medium text-gray-900">
-                          {t('dashboard.soldCount', locale === 'zh' ? '已售 {count}' : '{count} sold', { count: item.total_sold || 0 })}
-                        </p>
-                        <p className="text-sm text-gray-500">
-                          {formatCurrency(item.revenue || 0)}
-                        </p>
-                      </div>
+                topProducts.map((product: any) => (
+                  <Link
+                    key={product.id}
+                    href={`/admin/products/${product.id}`}
+                    prefetch={false}
+                    className="flex items-center justify-between gap-3 px-5 py-3 transition hover:bg-zinc-50"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-zinc-900">
+                        {product.name}
+                      </p>
+                      <p className="mt-0.5 truncate font-mono text-[11px] text-zinc-400">
+                        {product.sku}
+                      </p>
                     </div>
-                  </li>
-                ))}
-              </ul>
+                    <div className="shrink-0 text-right tabular-nums">
+                      <p className="text-sm font-semibold text-zinc-950">
+                        {formatCurrency(product.revenue || 0)}
+                      </p>
+                      <p className="text-[11px] text-zinc-400">
+                        {zh ? `售出 ${product.total_sold} 件` : `${product.total_sold} sold`}
+                      </p>
+                    </div>
+                  </Link>
+                ))
               )}
-            </div>
-            <div className="px-6 py-3 border-t border-gray-200">
-              <a href="/admin/products" className="text-sm font-medium text-blue-600 hover:text-blue-500">
-                {t('dashboard.viewAllProducts', locale === 'zh' ? '查看全部产品 →' : 'View all products →')}
-              </a>
             </div>
           </div>
         </div>
 
-        {/* Quick Actions */}
-        <div className="bg-white shadow rounded-lg">
-          <div className="px-6 py-4 border-b border-gray-200">
-            <h3 className="text-lg font-medium text-gray-900">{t('dashboard.quickActions', locale === 'zh' ? '快捷操作' : 'Quick Actions')}</h3>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-zinc-200 bg-white px-5 py-3 text-xs text-zinc-500">
+          <div className="flex flex-wrap items-center gap-4 tabular-nums">
+            <span className="inline-flex items-center gap-1.5">
+              <UsersIcon className="h-3.5 w-3.5 text-zinc-400" />
+              {zh ? `管理员 ${stats.active_users}/${stats.total_users}` : `Admins ${stats.active_users}/${stats.total_users}`}
+            </span>
+            <span>·</span>
+            <span>{zh ? `轮播图 ${stats.total_banners}` : `Banners ${stats.total_banners}`}</span>
+            <span>·</span>
+            <span>{zh ? `采购外链 ${stats.total_purchase_links}` : `Links ${stats.total_purchase_links}`}</span>
           </div>
-          <div className="p-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <a
-                href="/admin/products/new"
-                className="relative group bg-white p-6 focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-500 border border-gray-200 rounded-lg hover:border-gray-300"
-              >
-                <div>
-                  <span className="rounded-lg inline-flex p-3 bg-blue-50 text-blue-700 ring-4 ring-white">
-                    <CubeIcon className="h-6 w-6" />
-                  </span>
-                </div>
-                <div className="mt-4">
-                  <h3 className="text-lg font-medium">
-                    <span className="absolute inset-0" />
-                    {t('nav.products', 'Products')}
-                  </h3>
-                  <p className="mt-2 text-sm text-gray-500">
-                    {t('dashboard.quick.addProduct', locale === 'zh' ? '新增一个 FANUC 产品到库存' : 'Add a new FANUC product to your inventory')}
-                  </p>
-                </div>
-              </a>
-
-              <a
-                href="/admin/orders"
-                className="relative group bg-white p-6 focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-500 border border-gray-200 rounded-lg hover:border-gray-300"
-              >
-                <div>
-                  <span className="rounded-lg inline-flex p-3 bg-green-50 text-green-700 ring-4 ring-white">
-                    <ShoppingBagIcon className="h-6 w-6" />
-                  </span>
-                </div>
-                <div className="mt-4">
-                  <h3 className="text-lg font-medium">
-                    <span className="absolute inset-0" />
-                    {t('nav.orders', 'Orders')}
-                  </h3>
-                  <p className="mt-2 text-sm text-gray-500">
-                    {t('dashboard.quick.manageOrders', locale === 'zh' ? '查看并管理客户订单' : 'View and manage customer orders')}
-                  </p>
-                </div>
-              </a>
-
-              <a
-                href="/admin/media"
-                className="relative group bg-white p-6 focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-500 border border-gray-200 rounded-lg hover:border-gray-300"
-              >
-                <div>
-                  <span className="rounded-lg inline-flex p-3 bg-purple-50 text-purple-700 ring-4 ring-white">
-                    <PhotoIcon className="h-6 w-6" />
-                  </span>
-                </div>
-                <div className="mt-4">
-                  <h3 className="text-lg font-medium">
-                    <span className="absolute inset-0" />
-                    {t('nav.media', 'Media Library')}
-                  </h3>
-                  <p className="mt-2 text-sm text-gray-500">
-                    {t(
-                      'dashboard.quick.media',
-                      locale === 'zh' ? '上传并管理站点图片（按哈希去重）' : 'Upload and manage site images (deduplicated by hash)'
-                    )}
-                  </p>
-                </div>
-              </a>
-
-              <a
-                href="/admin/users"
-                className="relative group bg-white p-6 focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-500 border border-gray-200 rounded-lg hover:border-gray-300"
-              >
-                <div>
-                  <span className="rounded-lg inline-flex p-3 bg-orange-50 text-orange-700 ring-4 ring-white">
-                    <UsersIcon className="h-6 w-6" />
-                  </span>
-                </div>
-                <div className="mt-4">
-                  <h3 className="text-lg font-medium">
-                    <span className="absolute inset-0" />
-                    {t('nav.users', 'All Users')}
-                  </h3>
-                  <p className="mt-2 text-sm text-gray-500">
-                    {t('dashboard.quick.users', locale === 'zh' ? '管理后台用户与权限' : 'Manage admin users and permissions')}
-                  </p>
-                </div>
-              </a>
-            </div>
-          </div>
+          <Link
+            href="/admin/cache"
+            prefetch={false}
+            className="font-medium text-zinc-600 transition hover:text-zinc-950"
+          >
+            {zh ? '缓存与 CDN 状态 →' : 'Cache & CDN →'}
+          </Link>
         </div>
       </div>
     </AdminLayout>

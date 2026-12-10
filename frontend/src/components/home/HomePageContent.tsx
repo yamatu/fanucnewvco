@@ -6,6 +6,7 @@ import FeaturedProducts from '@/components/home/FeaturedProducts';
 import CompanyStats from '@/components/home/CompanyStats';
 import WorkshopSection from '@/components/home/WorkshopSection';
 import ServicesSection from '@/components/home/ServicesSection';
+import LatestGuidesSection from '@/components/home/LatestGuidesSection';
 import SimpleContentSection from '@/components/home/SimpleContentSection';
 import TemplateSection from '@/components/home/TemplateSection';
 import HomepagePreviewMarker from '@/components/admin/homepage/HomepagePreviewMarker';
@@ -14,7 +15,7 @@ import { generateHomePageSchema, generateWebsiteSchema } from '@/lib/structured-
 import { EDITABLE_PAGE_SECTION_KEYS } from '@/lib/page-content';
 import { toTemplateModel } from '@/lib/section-templates';
 import { applyHomepageDrafts } from '@/lib/homepage-drafts.server';
-import type { HomepageContent } from '@/types';
+import type { HomepageContent, Product } from '@/types';
 
 const PRIMARY_HOME_SECTIONS: Array<{ key: string; defaultSort: number }> = [
   { key: 'hero_section', defaultSort: 10 },
@@ -49,8 +50,51 @@ async function getHomepageContentList(fresh = false): Promise<HomepageContent[]>
   }
 }
 
+async function getInitialFeaturedProducts(): Promise<Partial<Product>[]> {
+  if (process.env.NEXT_PHASE === 'phase-production-build') return [];
+  const backendUrl = (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '');
+  const pickSlim = (list: any[]) =>
+    list.slice(0, 6).map((p) => ({
+      id: p.id,
+      name: p.name,
+      sku: p.sku,
+      price: p.price,
+      compare_price: p.compare_price,
+      stock_quantity: p.stock_quantity,
+      image_urls: Array.isArray(p.image_urls) ? p.image_urls.slice(0, 1) : [],
+      images: Array.isArray(p.images) ? p.images.slice(0, 1).map((im: any) => ({ url: im.url, is_primary: im.is_primary })) : undefined,
+      category: p.category ? { name: p.category.name } : undefined,
+    }));
+  try {
+    const res = await fetch(
+      `${backendUrl}/api/v1/public/products?is_featured=true&is_active=true&page=1&page_size=6`,
+      { next: { revalidate: 300, tags: ['products'] }, signal: AbortSignal.timeout(3500) }
+    );
+    if (res.ok) {
+      const payload = await res.json();
+      const rows = Array.isArray(payload?.data?.data) ? payload.data.data : [];
+      if (rows.length > 0) return pickSlim(rows);
+    }
+    const fallbackRes = await fetch(
+      `${backendUrl}/api/v1/public/products?is_active=true&page=1&page_size=6`,
+      { next: { revalidate: 300, tags: ['products'] }, signal: AbortSignal.timeout(3500) }
+    );
+    if (fallbackRes.ok) {
+      const payload = await fallbackRes.json();
+      const rows = Array.isArray(payload?.data?.data) ? payload.data.data : [];
+      return pickSlim(rows);
+    }
+  } catch {
+    // Graceful fallback handled by client component
+  }
+  return [];
+}
+
 export default async function HomePageContent({ isAdminPreview = false }: { isAdminPreview?: boolean }) {
-  const published = await getHomepageContentList(isAdminPreview);
+  const [published, initialFeaturedProducts] = await Promise.all([
+    getHomepageContentList(isAdminPreview),
+    getInitialFeaturedProducts(),
+  ]);
   const list = isAdminPreview ? await applyHomepageDrafts(published) : published;
   const byKey = Object.fromEntries(list.map((c) => [c.section_key, c]));
 
@@ -102,7 +146,7 @@ export default async function HomePageContent({ isAdminPreview = false }: { isAd
           if (s.key === 'hero_section') section = <HeroSection content={s.content} />;
           else if (s.key === 'brand_carousel') section = <BrandCarousel content={s.content} />;
           else if (s.key === 'company_stats') section = <CompanyStats content={s.content} />;
-          else if (s.key === 'featured_products') section = <FeaturedProducts content={s.content} />;
+          else if (s.key === 'featured_products') section = <FeaturedProducts content={s.content} initialProducts={initialFeaturedProducts as any} />;
           else if (s.key === 'workshop_section') section = <WorkshopSection content={s.content} />;
           else if (s.key === 'services_section') section = <ServicesSection content={s.content} />;
           else {
@@ -121,6 +165,7 @@ export default async function HomePageContent({ isAdminPreview = false }: { isAd
             </Fragment>
           );
         })}
+        <LatestGuidesSection />
         {isAdminPreview ? <PreviewBridge /> : null}
       </PublicLayout>
     </>

@@ -4,6 +4,8 @@ import (
 	"fanuc-backend/config"
 	"fanuc-backend/models"
 	"fanuc-backend/services"
+	"context"
+	"net/http"
 	"path"
 	"strings"
 	"sync"
@@ -49,7 +51,7 @@ func shouldSkipTracking(urlPath string) bool {
 // shouldTrackAPIPath keeps tracking for selected public product APIs so SKU
 // analytics can still work when traffic goes through backend API endpoints.
 func shouldTrackAPIPath(urlPath string) bool {
-	return strings.HasPrefix(urlPath, "/api/v1/public/products")
+	return strings.HasPrefix(urlPath, "/api/v1/public/products") && !strings.Contains(urlPath, "/default-image")
 }
 
 func normalizeProductPathToken(token string) string {
@@ -232,6 +234,11 @@ func AnalyticsMiddleware() gin.HandlerFunc {
 		ua := c.GetHeader("User-Agent")
 		method := c.Request.Method
 		referer := c.GetHeader("Referer")
+		acceptLang := c.GetHeader("Accept-Language")
+		secFetchMode := c.GetHeader("Sec-Fetch-Mode")
+		secFetchSite := c.GetHeader("Sec-Fetch-Site")
+		passCookie, _ := c.Cookie(services.ShieldPassCookieName)
+		isHTTPS := strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https") || c.Request.TLS != nil
 		querySku := c.Query("sku")
 		trackedPath := deriveTrackedPath(urlPath, querySku, referer)
 
@@ -251,16 +258,20 @@ func AnalyticsMiddleware() gin.HandlerFunc {
 				return
 			}
 
-			// Check if tracking is enabled
-			s, err := services.GetOrCreateAnalyticsSetting(db)
-			if err != nil || !s.TrackingEnabled {
+			// Cached tracking flag + batched background writer (reduces DB load)
+			if !services.IsTrackingEnabled(db) {
 				return
 			}
 
-			isBot, botName := services.DetectBot(ua)
+			ctx, cancel := context.WithTimeout(context.Background(), 350*time.Millisecond)
+			isBot, botName := services.ClassifyRequestBot(ctx, ua, ip, acceptLang, secFetchMode, secFetchSite, passCookie, isHTTPS)
+			cancel()
+			if !isBot && statusCode == http.StatusForbidden {
+				isBot, botName = true, "shield-403"
+			}
 			geo := services.LookupGeoIP(ip)
 
-			log := models.VisitorLog{
+			services.EnqueueVisitorLog(models.VisitorLog{
 				IPAddress:   ip,
 				Country:     geo.Country,
 				CountryCode: geo.CountryCode,
@@ -275,8 +286,7 @@ func AnalyticsMiddleware() gin.HandlerFunc {
 				IsBot:       isBot,
 				BotName:     botName,
 				Referer:     referer,
-			}
-			_ = db.Create(&log).Error
+			})
 		}()
 	}
 }

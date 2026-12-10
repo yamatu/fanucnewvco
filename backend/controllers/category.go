@@ -210,6 +210,46 @@ func (cc *CategoryController) GetCategories(c *gin.Context) {
 		}
 		services.AttachCategoryProductCounts(tree, directCounts)
 	}
+	if c.Query("compact") == "1" || c.Query("compact") == "true" {
+		includeEmpty := c.Query("include_empty") == "1" || c.Query("include_empty") == "true"
+		type compactCategoryNode struct {
+			ID           uint                  `json:"id"`
+			Name         string                `json:"name"`
+			Slug         string                `json:"slug"`
+			Path         string                `json:"path,omitempty"`
+			ParentID     *uint                 `json:"parent_id,omitempty"`
+			ProductCount int64                 `json:"product_count"`
+			Children     []compactCategoryNode `json:"children,omitempty"`
+		}
+		var toCompact func(nodes []services.CategoryNode) []compactCategoryNode
+		toCompact = func(nodes []services.CategoryNode) []compactCategoryNode {
+			out := make([]compactCategoryNode, 0, len(nodes))
+			for _, n := range nodes {
+				if !includeEmpty && n.ProductCount <= 0 {
+					continue
+				}
+				cn := compactCategoryNode{
+					ID:           n.ID,
+					Name:         n.Name,
+					Slug:         n.Slug,
+					Path:         n.Path,
+					ParentID:     n.ParentID,
+					ProductCount: n.ProductCount,
+				}
+				if len(n.Children) > 0 {
+					cn.Children = toCompact(n.Children)
+				}
+				out = append(out, cn)
+			}
+			return out
+		}
+		c.JSON(http.StatusOK, models.APIResponse{
+			Success: true,
+			Message: "Categories retrieved successfully",
+			Data:    toCompact(tree),
+		})
+		return
+	}
 	if flat {
 		c.JSON(http.StatusOK, models.APIResponse{Success: true, Message: "Categories retrieved successfully", Data: services.FlattenCategoryTree(tree)})
 		return

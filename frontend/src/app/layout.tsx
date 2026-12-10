@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import "./design-system.css";
 import { SocialLinksProvider } from "@/components/social/SocialLinksProvider";
 import DeferredToaster from "@/components/ui/DeferredToaster";
-import QuickQuoteModal from "@/components/quote/QuickQuoteModal";
+import DeferredQuickQuoteModal from "@/components/quote/DeferredQuickQuoteModal";
+import NavigationProgress from "@/components/common/NavigationProgress";
 import { DEFAULT_OG_IMAGE, HOME_DESCRIPTION, HOME_TITLE } from "@/lib/seo";
 import { generateOrganizationSchema } from "@/lib/structured-data";
 import { getSiteContactInfo } from "@/lib/contact-info.server";
@@ -15,8 +17,9 @@ import {
 } from "@/lib/social-links";
 import { getSiteUrl } from "@/lib/url";
 import TrackingCode, { type PublicTrackingConfig } from "@/components/analytics/TrackingCode";
+import StorefrontTracker from "@/components/analytics/StorefrontTracker";
 
-const inter = Inter({ subsets: ["latin"] });
+const inter = Inter({ subsets: ["latin"], display: "swap" });
 
 async function getSocialLinksConfig(): Promise<SocialLinksPublicConfig | null> {
   try {
@@ -146,10 +149,14 @@ export default async function RootLayout({
         />
       </head>
       <body className={`${inter.className} antialiased`}>
+        <Suspense fallback={null}>
+          <NavigationProgress />
+        </Suspense>
+        <StorefrontTracker />
         <SocialLinksProvider initialConfig={socialLinks}>
           <ContactInfoProvider value={contactInfo}>
             {children}
-            <QuickQuoteModal />
+            <DeferredQuickQuoteModal />
             <DeferredToaster />
           </ContactInfoProvider>
         </SocialLinksProvider>

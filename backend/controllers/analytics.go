@@ -48,13 +48,13 @@ func (ac *AnalyticsController) GetOverview(c *gin.Context) {
 	}
 
 	var total int64
-	q.Count(&total)
+	q.Session(&gorm.Session{}).Count(&total)
 
 	var uniqueIPs int64
-	q.Distinct("ip_address").Count(&uniqueIPs)
+	q.Session(&gorm.Session{}).Where("is_bot = ?", false).Distinct("ip_address").Count(&uniqueIPs)
 
 	var totalBots int64
-	q.Where("is_bot = ?", true).Count(&totalBots)
+	q.Session(&gorm.Session{}).Where("is_bot = ?", true).Count(&totalBots)
 
 	var botPct float64
 	if total > 0 {
@@ -265,7 +265,7 @@ func (ac *AnalyticsController) GetTrends(c *gin.Context) {
 	}
 
 	var trends []trendData
-	q.Select("DATE(created_at) as date, COUNT(*) as total, COUNT(DISTINCT ip_address) as unique_ips, SUM(CASE WHEN is_bot = 1 THEN 1 ELSE 0 END) as bots").
+	q.Select("DATE(created_at) as date, COUNT(*) as total, COUNT(DISTINCT CASE WHEN is_bot = 0 THEN ip_address END) as unique_ips, SUM(CASE WHEN is_bot = 1 THEN 1 ELSE 0 END) as bots").
 		Group("DATE(created_at)").
 		Order("date ASC").
 		Find(&trends)
@@ -289,6 +289,7 @@ func (ac *AnalyticsController) GetSettings(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, models.APIResponse{Success: false, Message: "Failed to load settings", Error: err.Error()})
 		return
 	}
+	s.YourIP = clientRealIP(c)
 	c.JSON(http.StatusOK, models.APIResponse{Success: true, Message: "OK", Data: s})
 }
 
@@ -297,11 +298,13 @@ func (ac *AnalyticsController) GetSettings(c *gin.Context) {
 // ---------------------------------------------------------------------------
 
 type updateAnalyticsSettingsRequest struct {
-	RetentionDays      *int  `json:"retention_days"`
-	AutoCleanupEnabled *bool `json:"auto_cleanup_enabled"`
-	TrackingEnabled    *bool `json:"tracking_enabled"`
+	RetentionDays       *int    `json:"retention_days"`
+	AutoCleanupEnabled  *bool   `json:"auto_cleanup_enabled"`
+	TrackingEnabled     *bool   `json:"tracking_enabled"`
 	TrackingCodeEnabled *bool   `json:"tracking_code_enabled"`
 	TrackingCode        *string `json:"tracking_code"`
+	ExcludeAdmin        *bool   `json:"exclude_admin"`
+	ExcludedIPs         *string `json:"excluded_ips"`
 }
 
 // GetTrackingCode exposes only the explicitly enabled public tracking snippet.
@@ -344,7 +347,26 @@ func (ac *AnalyticsController) UpdateSettings(c *gin.Context) {
 
 	updates := map[string]interface{}{}
 	if req.RetentionDays != nil {
+		if *req.RetentionDays < 0 || *req.RetentionDays > 3650 {
+			c.JSON(http.StatusBadRequest, models.APIResponse{Success: false, Message: "retention_days must be between 0 and 3650"})
+			return
+		}
 		updates["retention_days"] = *req.RetentionDays
+	}
+	if req.ExcludeAdmin != nil {
+		updates["exclude_admin"] = *req.ExcludeAdmin
+	}
+	if req.ExcludedIPs != nil {
+		raw := strings.TrimSpace(*req.ExcludedIPs)
+		if len(raw) > 5000 {
+			c.JSON(http.StatusBadRequest, models.APIResponse{Success: false, Message: "excluded_ips is too long"})
+			return
+		}
+		if _, _, invalid := services.ParseExcludedIPs(raw); len(invalid) > 0 {
+			c.JSON(http.StatusBadRequest, models.APIResponse{Success: false, Message: "Invalid IP or CIDR: " + strings.Join(invalid, ", ")})
+			return
+		}
+		updates["excluded_ips"] = raw
 	}
 	if req.AutoCleanupEnabled != nil {
 		updates["auto_cleanup_enabled"] = *req.AutoCleanupEnabled
@@ -370,8 +392,12 @@ func (ac *AnalyticsController) UpdateSettings(c *gin.Context) {
 	services.TriggerNextRevalidateTag("analytics-config")
 
 	// Reload
+	services.InvalidateTrackingCache()
 	_ = services.ClearRedisByPrefixes(c.Request.Context(), "cache:public:analytics:")
 	s, _ = services.GetOrCreateAnalyticsSetting(db)
+	if s != nil {
+		s.YourIP = clientRealIP(c)
+	}
 	c.JSON(http.StatusOK, models.APIResponse{Success: true, Message: "Settings updated", Data: s})
 }
 
@@ -402,13 +428,20 @@ func (ac *AnalyticsController) ManualCleanup(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, models.APIResponse{Success: false, Message: "Failed to delete records", Error: result.Error.Error()})
 		return
 	}
+	eventsDeleted, sessionsDeleted, err := services.DeleteAnalyticsBefore(db, before.UTC())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, models.APIResponse{Success: false, Message: "Failed to delete analytics events", Error: err.Error()})
+		return
+	}
 
 	c.JSON(http.StatusOK, models.APIResponse{
 		Success: true,
 		Message: "Cleanup completed",
 		Data: gin.H{
-			"deleted_count": result.RowsAffected,
-			"before":        beforeStr,
+			"deleted_count":    result.RowsAffected,
+			"events_deleted":   eventsDeleted,
+			"sessions_deleted": sessionsDeleted,
+			"before":           beforeStr,
 		},
 	})
 }

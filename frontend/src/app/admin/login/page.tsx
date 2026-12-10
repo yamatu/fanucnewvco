@@ -30,29 +30,24 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8">
-        {/* Header */}
+    <div className="min-h-screen flex items-center justify-center bg-[#fafafa] px-4 py-12">
+      <div className="w-full max-w-[390px] space-y-6">
         <div className="text-center">
-          <div className="flex justify-center mb-6">
-            <div className="bg-blue-600 text-white px-6 py-3 rounded-lg font-bold text-2xl">
-              FANUC
-            </div>
+          <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 text-base font-bold text-white">
+            V
           </div>
-          <h2 className="text-3xl font-bold text-gray-900 mb-2">
-            {t('admin.login.title', 'Admin Login')}
+          <h2 className="text-xl font-semibold tracking-tight text-zinc-950">
+            {t('admin.login.title', 'Sign in to Vcocnc')}
           </h2>
-          <p className="text-gray-600">
-            {t('admin.login.subtitle', 'Sign in to access the admin dashboard')}
+          <p className="mt-1 text-sm text-zinc-500">
+            {t('admin.login.subtitle', 'Admin console')}
           </p>
         </div>
 
-        {/* Login Form */}
-        <div className="bg-white rounded-xl shadow-lg p-8">
-          <form className="space-y-6" onSubmit={handleSubmit(onSubmit)}>
-            {/* Username Field */}
+        <div className="rounded-xl border border-zinc-200 bg-white p-6 shadow-2xs">
+          <form className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
             <div>
-              <label htmlFor="username" className="block text-sm font-medium text-gray-700 mb-2">
+              <label htmlFor="username" className="mb-1.5 block text-xs font-medium text-zinc-700">
                 {t('admin.login.username', 'Username')}
               </label>
               <input
@@ -64,17 +59,17 @@ export default function AdminLoginPage() {
                   }
                 })}
                 type="text"
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
+                autoComplete="username"
+                className="w-full rounded-lg border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-950 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900/10"
                 placeholder={t('admin.login.usernamePlaceholder', 'Enter your username')}
               />
               {errors.username && (
-                <p className="mt-1 text-sm text-red-600">{errors.username.message}</p>
+                <p className="mt-1 text-xs text-rose-600">{errors.username.message}</p>
               )}
             </div>
 
-            {/* Password Field */}
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">
+              <label htmlFor="password" className="mb-1.5 block text-xs font-medium text-zinc-700">
                 {t('admin.login.password', 'Password')}
               </label>
               <div className="relative">
@@ -87,80 +82,64 @@ export default function AdminLoginPage() {
                     }
                   })}
                   type={showPassword ? 'text' : 'password'}
-                  className="w-full px-4 py-3 pr-12 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
+                  autoComplete="current-password"
+                  className="w-full rounded-lg border border-zinc-200 bg-white px-3.5 py-2.5 pr-10 text-sm text-zinc-950 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900/10"
                   placeholder={t('admin.login.passwordPlaceholder', 'Enter your password')}
                 />
                 <button
                   type="button"
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center"
+                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-zinc-400 hover:text-zinc-700"
                   onClick={() => setShowPassword(!showPassword)}
                 >
-                  {showPassword ? (
-                    <EyeSlashIcon className="h-5 w-5 text-gray-400" />
-                  ) : (
-                    <EyeIcon className="h-5 w-5 text-gray-400" />
-                  )}
+                  {showPassword ? <EyeSlashIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
                 </button>
               </div>
               {errors.password && (
-                <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>
+                <p className="mt-1 text-xs text-rose-600">{errors.password.message}</p>
               )}
             </div>
 
-            {/* Remember Me */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center">
+            <div className="flex items-center justify-between pt-0.5">
+              <label className="flex items-center gap-2 text-xs text-zinc-600">
                 <input
                   id="remember-me"
                   name="remember-me"
                   type="checkbox"
-                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                  className="h-3.5 w-3.5 rounded border-zinc-300 accent-zinc-900"
                 />
-                <label htmlFor="remember-me" className="ml-2 block text-sm text-gray-700">
-                  {t('admin.login.remember', 'Remember me')}
-                </label>
-              </div>
-
-              <div className="text-sm">
-                <Link href="/admin/forgot-password" className="font-medium text-blue-600 hover:text-blue-500">
-                  {t('admin.login.forgot', 'Forgot your password?')}
-                </Link>
-              </div>
+                {t('admin.login.remember', 'Remember me')}
+              </label>
+              <Link href="/admin/forgot-password" className="text-xs font-medium text-zinc-600 hover:text-zinc-950">
+                {t('admin.login.forgot', 'Forgot password?')}
+              </Link>
             </div>
 
-            {/* Submit Button */}
             <button
               type="submit"
               disabled={isSubmitting || loginMutation.isPending}
-              className="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="flex w-full items-center justify-center rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSubmitting || loginMutation.isPending ? (
-                <div className="flex items-center">
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                <span className="flex items-center gap-2">
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                   {t('admin.login.signingIn', 'Signing in...')}
-                </div>
+                </span>
               ) : (
                 t('admin.login.signIn', 'Sign in')
               )}
             </button>
           </form>
 
-          {/* Error Message */}
           {loginMutation.error && (
-            <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-lg">
-              <p className="text-sm text-red-600">
-                {loginMutation.error.message || t('admin.login.failed', 'Login failed. Please try again.')}
-              </p>
+            <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+              {loginMutation.error.message || t('admin.login.failed', 'Login failed. Please try again.')}
             </div>
           )}
         </div>
 
-        {/* Footer */}
-        <div className="text-center">
-          <p className="text-sm text-gray-600">
-            {t('admin.login.footer', '© 2024 FANUC Sales. All rights reserved.')}
-          </p>
-        </div>
+        <p className="text-center text-xs text-zinc-400">
+          © {new Date().getFullYear()} Vcocnc · Industrial Automation Spare Parts
+        </p>
       </div>
     </div>
   );

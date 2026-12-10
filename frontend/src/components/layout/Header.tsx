@@ -45,15 +45,28 @@ function isActivePath(pathname: string | null, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-async function fetchPublicCategories(signal?: AbortSignal): Promise<Category[]> {
-  const response = await fetch('/api/v1/public/categories', {
-    headers: { Accept: 'application/json' },
-    signal,
-  });
-  if (!response.ok) return [];
+let cachedCompactCategories: Category[] | null = null;
+let cachedCompactCategoriesPromise: Promise<Category[]> | null = null;
 
-  const payload = await response.json() as APIResponse<Category[]>;
-  return payload.success && Array.isArray(payload.data) ? payload.data : [];
+async function fetchPublicCategories(): Promise<Category[]> {
+  if (cachedCompactCategories) return cachedCompactCategories;
+  if (!cachedCompactCategoriesPromise) {
+    cachedCompactCategoriesPromise = fetch('/api/v1/public/categories?compact=1', {
+      headers: { Accept: 'application/json' },
+    })
+      .then(async (response) => {
+        if (!response.ok) return [];
+        const payload = (await response.json()) as APIResponse<Category[]>;
+        const list = payload.success && Array.isArray(payload.data) ? payload.data : [];
+        if (list.length > 0) cachedCompactCategories = list;
+        return list;
+      })
+      .catch(() => {
+        cachedCompactCategoriesPromise = null;
+        return [];
+      });
+  }
+  return cachedCompactCategoriesPromise;
 }
 
 async function fetchProductSuggestions(query: string, signal?: AbortSignal): Promise<Product[]> {
@@ -74,14 +87,16 @@ async function fetchProductSuggestions(query: string, signal?: AbortSignal): Pro
 }
 
 function useCategoryTree(enabled: boolean) {
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<Category[]>(() => cachedCompactCategories || []);
 
   useEffect(() => {
     if (!enabled || categories.length > 0) return;
 
-    const controller = new AbortController();
-    void fetchPublicCategories(controller.signal).then(setCategories).catch(() => undefined);
-    return () => controller.abort();
+    let cancelled = false;
+    void fetchPublicCategories().then((list) => {
+      if (!cancelled && list.length > 0) setCategories(list);
+    });
+    return () => { cancelled = true; };
   }, [categories.length, enabled]);
 
   return categories;
@@ -297,7 +312,7 @@ export function Header() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex h-[72px] items-center justify-between gap-4">
             {/* Logo */}
-            <Link prefetch={false} href="/" className="group flex shrink-0 items-center gap-3" aria-label="Vcocnc home">
+            <Link href="/" className="group flex shrink-0 items-center gap-3" aria-label="Vcocnc home">
               <span className="inline-flex h-11 items-center rounded-xl bg-gradient-to-b from-yellow-300 to-yellow-500 px-3.5 text-lg font-black tracking-tight text-black shadow-[0_10px_22px_-12px_rgba(234,179,8,0.95)] ring-1 ring-black/5 transition-transform duration-300 group-hover:-rotate-2 group-hover:scale-[1.03]">
                 Vcocnc
               </span>
@@ -315,7 +330,7 @@ export function Header() {
                   return <CategoriesDropdown key={item.name} active={active} />;
                 }
                 return (
-                  <Link prefetch={false}
+                  <Link
                     key={item.name}
                     href={item.href}
                     aria-current={active ? 'page' : undefined}
@@ -618,7 +633,7 @@ function CategoriesDropdown({ active = false }: { active?: boolean }) {
       onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false); }}
       onKeyDown={(event) => { if (event.key === 'Escape') { setMenuOpen(false); event.stopPropagation(); } }}
     >
-      <Link prefetch={false}
+      <Link
         href="/categories"
         aria-expanded={menuOpen}
         aria-controls="desktop-category-menu"

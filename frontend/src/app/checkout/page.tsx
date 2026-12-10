@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect , useRef} from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import { toast } from 'react-hot-toast';
+import { trackAnalyticsEvent } from '@/lib/analytics-tracker';
 
 import { useCart } from '@/store/cart.store';
 import { useCustomer } from '@/store/customer.store';
@@ -43,6 +44,15 @@ export default function CheckoutPage() {
   const { items, total, clearCart } = useCart();
   const { isAuthenticated, customer } = useCustomer();
   const [isProcessing, setIsProcessing] = useState(false);
+  const trackedCheckoutRef = useRef(false);
+  useEffect(() => {
+    if (trackedCheckoutRef.current || items.length === 0) return;
+    trackedCheckoutRef.current = true;
+    trackAnalyticsEvent('begin_checkout', {
+      props: { items: items.reduce((sum, it) => sum + it.quantity, 0), mode: 'customer' },
+      value: total,
+    });
+  }, [items, total]);
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null);
   const [step, setStep] = useState<'form' | 'payment' | 'success'>('form');
   const [appliedCoupon, setAppliedCoupon] = useState<CouponValidateResponse | null>(null);
@@ -205,6 +215,13 @@ export default function CheckoutPage() {
 
       // Mark success first to avoid empty-cart redirect effect.
       setStep('success');
+      trackAnalyticsEvent('purchase', {
+        props: {
+          order_number: currentOrder?.order_number || '',
+          currency: currentOrder?.currency || 'USD',
+        },
+        value: Number(currentOrder?.total_amount) || 0,
+      });
       clearCart();
 
       toast.success('Payment completed successfully!');

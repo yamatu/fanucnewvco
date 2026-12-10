@@ -128,12 +128,23 @@ func managedUploadsDir() (string, error) {
 	return resolved, nil
 }
 
+const (
+	maxZipEntries    = 50000
+	maxZipFileBytes  = int64(512) << 20 // 512 MiB per file
+	maxZipTotalBytes = int64(2) << 30   // 2 GiB total extracted
+)
+
 func extractZipToDir(zipPath string, destDir string) error {
 	r, err := zip.OpenReader(zipPath)
 	if err != nil {
 		return err
 	}
 	defer r.Close()
+
+	if len(r.File) > maxZipEntries {
+		return fmt.Errorf("zip contains too many entries (%d > %d)", len(r.File), maxZipEntries)
+	}
+	var totalExtracted int64
 
 	for _, f := range r.File {
 		// Skip directories; they'll be created as needed.
@@ -165,10 +176,24 @@ func extractZipToDir(zipPath string, destDir string) error {
 			rc.Close()
 			return err
 		}
-		if _, err := io.Copy(out, rc); err != nil {
+		written, err := io.Copy(out, io.LimitReader(rc, maxZipFileBytes+1))
+		if err != nil {
 			out.Close()
 			rc.Close()
 			return err
+		}
+		if written > maxZipFileBytes {
+			out.Close()
+			rc.Close()
+			_ = os.Remove(outPath)
+			return fmt.Errorf("zip entry %q exceeds max file size", f.Name)
+		}
+		totalExtracted += written
+		if totalExtracted > maxZipTotalBytes {
+			out.Close()
+			rc.Close()
+			_ = os.Remove(outPath)
+			return fmt.Errorf("zip archive exceeds max total extracted size")
 		}
 		out.Close()
 		rc.Close()

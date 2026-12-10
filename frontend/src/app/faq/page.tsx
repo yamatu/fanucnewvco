@@ -42,7 +42,7 @@ export default async function FAQPage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(combinedSchema)
+          __html: JSON.stringify(combinedSchema).replace(/</g, '\u003c')
         }}
       />
       <PublicLayout>

@@ -6,7 +6,8 @@ export const revalidate = 86400 // 24 hours
 
 export async function GET() {
   const baseUrl = await getRequestBaseUrl()
-  const lastModified = new Date().toISOString()
+  // Stable static lastmod so crawlers trust lastmod signals across sitemaps
+  const lastModified = '2026-12-09T00:00:00.000Z'
 
   const staticPages = [
     {

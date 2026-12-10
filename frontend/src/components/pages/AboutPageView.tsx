@@ -52,7 +52,7 @@ export default function AboutPageView({ data }: { data: PageData }) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(combinedSchema) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(combinedSchema).replace(/</g, '\u003c') }}
       />
       {/* Hero Section */}
       <section className="page-hero py-20 md:py-28" style={heroStyle}>

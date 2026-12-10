@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { toast } from 'react-hot-toast';
+import { trackAnalyticsEvent } from '@/lib/analytics-tracker';
 import Link from 'next/link';
 
 import { useCart, useCartStore } from '@/store/cart.store';
@@ -49,6 +50,15 @@ export default function GuestCheckoutPage() {
     return stop;
   }, []);
   const [isProcessing, setIsProcessing] = useState(false);
+  const trackedCheckoutRef = useRef(false);
+  useEffect(() => {
+    if (!cartReady || trackedCheckoutRef.current || items.length === 0) return;
+    trackedCheckoutRef.current = true;
+    trackAnalyticsEvent('begin_checkout', {
+      props: { items: items.reduce((sum, it) => sum + it.quantity, 0), mode: 'guest' },
+      value: total,
+    });
+  }, [cartReady, items, total]);
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null);
   const [step, setStep] = useState<'form' | 'payment' | 'success'>('form');
   const [sameAsShipping, setSameAsShipping] = useState(true);
@@ -237,6 +247,13 @@ export default function GuestCheckoutPage() {
       });
       setStep('success');
       clearCart();
+      trackAnalyticsEvent('purchase', {
+        props: {
+          order_number: currentOrder?.order_number || '',
+          currency: currentOrder?.currency || 'USD',
+        },
+        value: Number(currentOrder?.total_amount) || 0,
+      });
       toast.success('Payment completed successfully!');
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Payment processing failed');

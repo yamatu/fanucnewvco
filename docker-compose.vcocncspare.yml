@@ -5,6 +5,7 @@ services:
       - vcocncspare_mysql_data:/var/lib/mysql
   redis:
     container_name: vcocncspare_redis
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
     volumes:
       - vcocncspare_redis_data:/data
   backend:

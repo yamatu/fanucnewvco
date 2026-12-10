@@ -89,7 +89,10 @@ func main() {
 	// Background jobs (best-effort)
 	services.StartCloudflareAutoPurgeScheduler()
 	services.StartAnalyticsCleanupScheduler()
+	services.StartVisitorLogWriter()
+	services.StartAnalyticsEventWriter()
 	middleware.StartCrawlerDefenseCleanup()
+	services.StartBotVerifierScheduler()
 
 	// Get host and port from environment
 	host := os.Getenv("HOST")

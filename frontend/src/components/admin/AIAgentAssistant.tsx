@@ -514,7 +514,7 @@ export default function AIAgentAssistant() {
     <div className="fixed bottom-5 right-5 z-[70] print:hidden">
       {open && (
         <section className="mb-3 flex h-[min(700px,calc(100vh-7.5rem))] w-[calc(100vw-2.5rem)] max-w-[520px] flex-col overflow-hidden rounded-2xl border border-violet-200 bg-white shadow-2xl" aria-label={zh ? 'AI 商品优化助手' : 'AI catalog optimization assistant'}>
-          <header className="flex items-center justify-between bg-gradient-to-r from-violet-700 to-indigo-700 px-4 py-3 text-white">
+          <header className="flex items-center justify-between bg-zinc-900 px-4 py-3 text-white">
             <div className="flex items-center gap-2">
               <SparklesIcon className="h-5 w-5" />
               <div>
@@ -644,7 +644,7 @@ export default function AIAgentAssistant() {
           </>}
         </section>
       )}
-      <button type="button" onClick={() => setOpen((current) => !current)} className="group flex h-14 items-center gap-2 rounded-full bg-gradient-to-r from-violet-600 to-indigo-600 px-4 text-sm font-semibold text-white shadow-xl transition hover:scale-[1.02] hover:from-violet-700 hover:to-indigo-700 focus:outline-none focus:ring-4 focus:ring-violet-200" aria-expanded={open} aria-label={zh ? '打开 AI 商品优化助手' : 'Open AI catalog assistant'}>
+      <button type="button" onClick={() => setOpen((current) => !current)} className="group flex h-14 items-center gap-2 rounded-full bg-zinc-900 px-4 text-sm font-medium text-white shadow-lg transition hover:bg-zinc-800 focus:outline-none focus:ring-4 focus:ring-zinc-300" aria-expanded={open} aria-label={zh ? '打开 AI 商品优化助手' : 'Open AI catalog assistant'}>
         <SparklesIcon className="h-5 w-5 transition-transform group-hover:rotate-12" />
         <span>{zh ? 'AI 优化' : 'AI Optimize'}</span>
       </button>

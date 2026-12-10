@@ -69,11 +69,18 @@ const featuredProductsFallback: FeaturedProduct[] = [
   }
 ];
 
-export function FeaturedProducts({ content }: { content?: HomepageContent | null }) {
+export function FeaturedProducts({
+  content,
+  initialProducts,
+}: {
+  content?: HomepageContent | null;
+  initialProducts?: FeaturedProduct[];
+}) {
+  const hasInitial = Array.isArray(initialProducts) && initialProducts.length > 0;
   const [hoveredProduct, setHoveredProduct] = useState<number | null>(null);
   const [shouldLoadProducts, setShouldLoadProducts] = useState(false);
-  const [products, setProducts] = useState<FeaturedProduct[]>(featuredProductsFallback);
-  const [productsPending, setProductsPending] = useState(true);
+  const [products, setProducts] = useState<FeaturedProduct[]>(hasInitial ? initialProducts : featuredProductsFallback);
+  const [productsPending, setProductsPending] = useState(!hasInitial);
   const sectionRef = useRef<HTMLElement>(null);
   const { addItem } = useCart();
   const openQuoteModal = useQuoteModalStore((state) => state.openQuoteModal);
@@ -84,6 +91,7 @@ export function FeaturedProducts({ content }: { content?: HomepageContent | null
   const ctaHref = content?.button_url || DEFAULT_FEATURED_PRODUCTS_SECTION_DATA.ctaHref;
 
   useEffect(() => {
+    if (hasInitial) return;
     const section = sectionRef.current;
     if (!section) return;
 
@@ -101,7 +109,7 @@ export function FeaturedProducts({ content }: { content?: HomepageContent | null
   }, []);
 
   useEffect(() => {
-    if (!shouldLoadProducts) return;
+    if (hasInitial || !shouldLoadProducts) return;
 
     let cancelled = false;
     const loadProducts = async () => {

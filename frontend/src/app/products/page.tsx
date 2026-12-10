@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { Metadata } from 'next';
 import { permanentRedirect } from 'next/navigation';
 import { Suspense } from 'react';
@@ -14,6 +15,23 @@ import ScrollRestorer from '@/components/common/ScrollRestorer';
 type SearchParamValue = string | string[] | undefined;
 type PageSearchParams = { [key: string]: SearchParamValue };
 type CategoryNode = Category & { children?: CategoryNode[] };
+const getCachedCompactCategories = cache(async (): Promise<Category[]> => {
+  const backend = (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '');
+  try {
+    const res = await fetch(`${backend}/api/v1/public/categories?compact=1`, {
+      next: { revalidate: 300, tags: ['categories'] },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (res.ok) {
+      const payload = (await res.json()) as { success?: boolean; data?: Category[] };
+      if (payload.success && Array.isArray(payload.data)) return payload.data;
+    }
+  } catch {
+    // Fallback
+  }
+  return CategoryService.getCategories();
+});
+
 type ProductsPageServerData = {
   products: Product[];
   totalPages: number;
@@ -86,7 +104,7 @@ async function resolveCategory(rawValue?: string): Promise<CategoryNode | null> 
   if (!rawValue) return null;
 
   try {
-    const categories = await CategoryService.getCategories();
+    const categories = await getCachedCompactCategories();
     return findCategoryByParam(categories as CategoryNode[], rawValue);
   } catch {
     return null;
@@ -219,7 +237,7 @@ async function getServerSideData(searchParams: PageSearchParams): Promise<Produc
         sort_by: sortColumn,
         sort_dir: sortDirection,
       }),
-      CategoryService.getCategories(),
+      getCachedCompactCategories(),
     ]);
 
     const lastPage = Math.max(1, Math.ceil((productsData.total || 0) / pageSize));

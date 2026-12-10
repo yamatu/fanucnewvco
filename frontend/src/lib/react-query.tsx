@@ -11,6 +11,8 @@ function makeQueryClient() {
         // With SSR, we usually want to set some default staleTime
         // above 0 to avoid refetching immediately on the client
         staleTime: 60 * 1000, // 1 minute
+        gcTime: 10 * 60 * 1000, // 10 minutes warm memory cache across tab navigation
+        refetchOnReconnect: false,
         retry: (failureCount, error: any) => {
           // Don't retry on 4xx errors
           if (error?.response?.status >= 400 && error?.response?.status < 500) {
@@ -153,6 +155,14 @@ export const queryKeys = {
   // Analytics
   analytics: {
     all: () => ['analytics'] as const,
+    v2Summary: (q: unknown) => [...queryKeys.analytics.all(), 'v2', 'summary', q] as const,
+    v2Timeseries: (q: unknown, interval: string) => [...queryKeys.analytics.all(), 'v2', 'timeseries', q, interval] as const,
+    v2Breakdown: (q: unknown, dim: string, limit: number) => [...queryKeys.analytics.all(), 'v2', 'breakdown', q, dim, limit] as const,
+    v2Realtime: () => [...queryKeys.analytics.all(), 'v2', 'realtime'] as const,
+    v2Heatmap: (q: unknown) => [...queryKeys.analytics.all(), 'v2', 'heatmap', q] as const,
+    v2Events: (q: unknown) => [...queryKeys.analytics.all(), 'v2', 'events', q] as const,
+    v2Sessions: (q: unknown, opts: unknown) => [...queryKeys.analytics.all(), 'v2', 'sessions', q, opts] as const,
+    v2SessionDetail: (id: string) => [...queryKeys.analytics.all(), 'v2', 'session', id] as const,
     overview: (filters: any) => [...queryKeys.analytics.all(), 'overview', filters] as const,
     visitors: (filters: any) => [...queryKeys.analytics.all(), 'visitors', filters] as const,
     countries: (filters: any) => [...queryKeys.analytics.all(), 'countries', filters] as const,

@@ -5,10 +5,6 @@ import { compareCategoriesByPopularity, isInternalCategory } from '@/lib/categor
 import type { Category, CategoryNavigationNode } from '@/types';
 
 export const revalidate = 300;
-// The backend service is only resolvable at runtime in Docker Compose. Avoid
-// baking an empty category list into the static build when the API is not
-// available during `docker-compose build`.
-export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: { absolute: 'Product Categories – FANUC & Automation Parts | Vcocnc' },
   description: 'Browse FANUC and multi-brand industrial automation parts by manufacturer and product category.',
@@ -54,10 +50,14 @@ async function getCategoriesIndex(): Promise<{
   totalCategoryCount: number;
   totalProductCount: number;
 }> {
+  if (process.env.NEXT_PHASE === 'phase-production-build') {
+    return { roots: [], totalCategoryCount: 0, totalProductCount: 0 };
+  }
   const backend = (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '');
   try {
-    const response = await fetch(`${backend}/api/v1/public/categories`, {
+    const response = await fetch(`${backend}/api/v1/public/categories?compact=1`, {
       next: { revalidate: 300, tags: ['categories'] },
+      signal: AbortSignal.timeout(4000),
     });
     if (!response.ok) return { roots: [], totalCategoryCount: 0, totalProductCount: 0 };
     const payload = (await response.json()) as { success?: boolean; data?: Category[] };

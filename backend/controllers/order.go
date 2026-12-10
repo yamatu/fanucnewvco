@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"fanuc-backend/config"
@@ -374,6 +376,57 @@ func (oc *OrderController) ProcessPayment(c *gin.Context) {
 			transactionID = id
 		} else if paypalOrderID != "" {
 			transactionID = paypalOrderID
+		}
+	}
+	paypalOrderID = strings.TrimSpace(paypalOrderID)
+	transactionID = strings.TrimSpace(transactionID)
+	if transactionID == "" || len(transactionID) < 6 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "Invalid or missing payment transaction ID"})
+		return
+	}
+
+	// Validate payment completion status and captured amount/currency from payload
+	if statusVal, ok := details["status"].(string); ok && strings.TrimSpace(statusVal) != "" {
+		if !strings.EqualFold(strings.TrimSpace(statusVal), "COMPLETED") {
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "Payment is not completed"})
+			return
+		}
+	}
+	if purchaseUnits, ok := details["purchase_units"].([]interface{}); ok && len(purchaseUnits) > 0 {
+		if unit, ok := purchaseUnits[0].(map[string]interface{}); ok {
+			if amt, ok := unit["amount"].(map[string]interface{}); ok {
+				if cc, ok := amt["currency_code"].(string); ok && cc != "" && order.Currency != "" && !strings.EqualFold(cc, order.Currency) {
+					c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "Payment currency mismatch"})
+					return
+				}
+				if valStr, ok := amt["value"].(string); ok && valStr != "" {
+					if paidVal, err := strconv.ParseFloat(strings.TrimSpace(valStr), 64); err == nil {
+						if math.Abs(paidVal-order.TotalAmount) > 0.02 {
+							c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "Payment amount mismatch"})
+							return
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// Prevent payment transaction replay across different orders
+	var replayCount int64
+	config.DB.Model(&models.PaymentTransaction{}).
+		Where("(transaction_id = ? OR (? <> '' AND transaction_id = ?)) AND order_id <> ?", transactionID, paypalOrderID, paypalOrderID, order.ID).
+		Count(&replayCount)
+	if replayCount > 0 {
+		c.JSON(http.StatusConflict, gin.H{"success": false, "message": "Payment transaction already associated with another order"})
+		return
+	}
+
+	// Server-to-server PayPal Orders v2 verification when PAYPAL_CLIENT_SECRET is configured
+	if strings.EqualFold(strings.TrimSpace(req.PaymentMethod), "paypal") || paypalOrderID != "" {
+		if _, verifyErr := services.VerifyPayPalOrderServerSide(c.Request.Context(), config.DB, paypalOrderID, order.TotalAmount, order.Currency); verifyErr != nil {
+			log.Printf("paypal server-side verification rejected order %d: %v", order.ID, verifyErr)
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "PayPal payment verification failed"})
+			return
 		}
 	}
 

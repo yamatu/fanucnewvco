@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import type { Metadata } from 'next';
 import { isAxiosError } from 'axios';
 import { Suspense } from 'react';
@@ -173,9 +174,30 @@ function isOtherBucketSubcategory(category: Pick<Category, 'slug' | 'name'>): bo
   return slug.endsWith('-other-parts') || slug === 'other-parts' || /\bother parts\b/.test(name);
 }
 
+const getCachedCategoryByPath = cache(async (path: string) => {
+  return CategoryService.getCategoryByPath(path);
+});
+
+const getCachedCompactCategoryTree = cache(async (): Promise<Category[]> => {
+  const backend = (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '');
+  try {
+    const res = await fetch(`${backend}/api/v1/public/categories?compact=1`, {
+      next: { revalidate: 300, tags: ['categories'] },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (res.ok) {
+      const payload = (await res.json()) as { success?: boolean; data?: Category[] };
+      if (payload.success && Array.isArray(payload.data)) return payload.data;
+    }
+  } catch {
+    // Fallback to service
+  }
+  return CategoryService.getCategories();
+});
+
 async function resolveCategoryProductCount(categoryId: number): Promise<number> {
   try {
-    const tree = await CategoryService.getCategories();
+    const tree = await getCachedCompactCategoryTree();
     const matched = findCategoryNodeById(tree, categoryId);
     if (matched && typeof matched.product_count === 'number') {
       return matched.product_count;
@@ -202,7 +224,7 @@ export async function generateMetadata({ params, searchParams }: CategoryPathPag
     const { categoryPath } = await params;
     const resolvedSearchParams = (await searchParams) || {};
     const path = (categoryPath || []).join('/');
-    const resolved = await CategoryService.getCategoryByPath(path);
+    const resolved = await getCachedCategoryByPath(path);
     const category = resolved.category;
     const breadcrumb = resolved.breadcrumb || [];
     const baseUrl = getSiteUrl();
@@ -217,9 +239,25 @@ export async function generateMetadata({ params, searchParams }: CategoryPathPag
       isCategoryIndexable(category, productCount) &&
       !hasNonCanonicalCategoryQueryParams(resolvedSearchParams);
 
+    const categoryKeywords = Array.from(
+      new Set(
+        [
+          displayName,
+          `${brandName} parts`,
+          `${brandName} spare parts`,
+          `${brandName} automation parts`,
+          category.name,
+          'CNC spare parts',
+          'industrial automation parts',
+          'Vcocnc',
+        ].filter(Boolean),
+      ),
+    ).join(', ');
+
     return {
       title: { absolute: title },
       description: metaDescription,
+      keywords: categoryKeywords,
       robots: {
         index: shouldIndex,
         follow: true,
@@ -352,7 +390,7 @@ export default async function CategoryPathPage({ params, searchParams }: Categor
 
   let resolved: { category: Category; breadcrumb: Category[] } | null = null;
   try {
-    resolved = await CategoryService.getCategoryByPath(path);
+    resolved = await getCachedCategoryByPath(path);
   } catch (error) {
     if (!isAxiosError(error) || error.response?.status !== 404) throw error;
   }
@@ -366,7 +404,11 @@ export default async function CategoryPathPage({ params, searchParams }: Categor
     permanentRedirect(`/categories/${resolved.category.path}`);
   }
 
-  const rawTree = await CategoryService.getCategories();
+  const listingFilters = categoryFiltersFromParams(resolved.category.id, searchParamsResolved);
+  const [rawTree, listed] = await Promise.all([
+    getCachedCompactCategoryTree(),
+    ProductService.getProducts(listingFilters),
+  ]);
   const matchedTreeNode = findCategoryNodeById(rawTree, resolved.category.id);
   const { tree, totalRootCount } = buildCompactSidebarTree(rawTree, resolved.category.id, {
     topRootLimit: 24,
@@ -379,11 +421,6 @@ export default async function CategoryPathPage({ params, searchParams }: Categor
 
   const brandName = getCategoryBrandName(resolved.category, breadcrumb);
   const displayName = getCategoryDisplayName(resolved.category, brandName);
-
-  // Server-render the first page of products so crawlers without JS execution
-  // receive real product links and ItemList structured data.
-  const listingFilters = categoryFiltersFromParams(resolved.category.id, searchParamsResolved);
-  const listed = await ProductService.getProducts(listingFilters);
   const initialPage: PaginationResponse<Product> = {
     ...listed,
     data: (listed.data || []).map(toSlimListingProduct),
@@ -605,9 +642,13 @@ export default async function CategoryPathPage({ params, searchParams }: Categor
                     <a href={`mailto:${SALES_EMAIL}`} className="font-semibold text-yellow-800 underline">
                       {SALES_EMAIL}
                     </a>{' '}
-                    or visit our{' '}
+                    , visit our{' '}
                     <Link href="/contact" className="font-semibold text-yellow-800 underline">
                       technical support desk
+                    </Link>
+                    , or browse our{' '}
+                    <Link href="/news" className="font-semibold text-yellow-800 underline">
+                      CNC troubleshooting &amp; replacement guides
                     </Link>
                     .
                   </div>

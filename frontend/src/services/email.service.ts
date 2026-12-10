@@ -177,4 +177,81 @@ export class EmailService {
     if (res.data.success) return res.data.data || {};
     throw new Error(res.data.message || res.data.error || 'Failed to send broadcast');
   }
+
+  static async audiencePreview(payload: {
+    segment: string;
+    custom_emails?: string[];
+    search?: string;
+  }): Promise<{
+    segment: string;
+    total_matched: number;
+    sendable: number;
+    unsubscribed_skipped: number;
+    by_source: Record<string, number>;
+    sample: Array<{ email: string; full_name: string; company: string; source: string; unsubscribed: boolean }>;
+  }> {
+    const res = await apiClient.post<APIResponse<any>>('/admin/email/marketing/audience-preview', payload);
+    if (res.data.success && res.data.data) return res.data.data;
+    throw new Error(res.data.message || res.data.error || 'Failed to preview audience');
+  }
+
+  static async marketingContacts(params?: { segment?: string; search?: string }): Promise<{
+    contacts: Array<{ email: string; full_name: string; company: string; source: string; unsubscribed: boolean }>;
+    summary: { total_matched: number; sendable: number; unsubscribed_skipped: number; by_source: Record<string, number> };
+  }> {
+    const res = await apiClient.get<APIResponse<any>>('/admin/email/marketing/contacts', { params });
+    if (res.data.success && res.data.data) return res.data.data;
+    throw new Error(res.data.message || res.data.error || 'Failed to load contacts');
+  }
+
+  static async listCampaigns(limit = 30): Promise<any[]> {
+    const res = await apiClient.get<APIResponse<any[]>>('/admin/email/marketing/campaigns', { params: { limit } });
+    if (res.data.success) return res.data.data || [];
+    throw new Error(res.data.message || res.data.error || 'Failed to load campaigns');
+  }
+
+  static async createCampaign(payload: {
+    name?: string;
+    subject: string;
+    preheader?: string;
+    segment: string;
+    custom_emails?: string[];
+    utm_campaign?: string;
+    html: string;
+    text?: string;
+    test_to?: string;
+    limit?: number;
+  }): Promise<{ data?: any; message?: string }> {
+    const res = await apiClient.post<APIResponse<any>>('/admin/email/marketing/campaigns', payload);
+    if (res.data.success) return { data: res.data.data, message: res.data.message };
+    throw new Error(res.data.message || res.data.error || 'Failed to launch campaign');
+  }
+
+  static async getCampaign(id: number): Promise<{ campaign: any; recipients: any[] }> {
+    const res = await apiClient.get<APIResponse<any>>(`/admin/email/marketing/campaigns/${id}`);
+    if (res.data.success && res.data.data) return res.data.data;
+    throw new Error(res.data.message || res.data.error || 'Failed to load campaign');
+  }
+
+  static async retryCampaignFailed(id: number): Promise<{ retrying: number }> {
+    const res = await apiClient.post<APIResponse<any>>(`/admin/email/marketing/campaigns/${id}/retry-failed`);
+    if (res.data.success) return res.data.data || { retrying: 0 };
+    throw new Error(res.data.message || res.data.error || 'Failed to retry failed recipients');
+  }
+
+  static async listUnsubscribes(): Promise<Array<{ id: number; email: string; reason: string; source_campaign_id?: number; created_at: string }>> {
+    const res = await apiClient.get<APIResponse<any[]>>('/admin/email/marketing/unsubscribes');
+    if (res.data.success) return res.data.data || [];
+    throw new Error(res.data.message || res.data.error || 'Failed to load unsubscribes');
+  }
+
+  static async addUnsubscribe(payload: { email: string; reason?: string }): Promise<void> {
+    const res = await apiClient.post<APIResponse<any>>('/admin/email/marketing/unsubscribes', payload);
+    if (!res.data.success) throw new Error(res.data.message || res.data.error || 'Failed to add unsubscribe');
+  }
+
+  static async removeUnsubscribe(id: number): Promise<void> {
+    const res = await apiClient.delete<APIResponse<any>>(`/admin/email/marketing/unsubscribes/${id}`);
+    if (!res.data.success) throw new Error(res.data.message || res.data.error || 'Failed to remove unsubscribe');
+  }
 }

@@ -45,8 +45,21 @@ func (ec *EmailController) SendCode(c *gin.Context) {
 	}
 
 	db := config.GetDB()
-	if err := services.CreateAndSendVerificationCode(db, req.Email, services.VerificationPurpose(p)); err != nil {
-		c.JSON(http.StatusBadRequest, models.APIResponse{Success: false, Message: "Failed to send code", Error: err.Error()})
+	normalizedEmail := strings.ToLower(strings.TrimSpace(req.Email))
+	if p == string(services.PurposeRegister) {
+		var existing models.Customer
+		if err := db.Select("id").Where("LOWER(email) = ?", normalizedEmail).First(&existing).Error; err == nil {
+			c.JSON(http.StatusConflict, models.APIResponse{
+				Success: false,
+				Message: "This email is already registered. Please sign in instead.",
+				Error:   "email_exists",
+			})
+			return
+		}
+	}
+
+	if err := services.CreateAndSendVerificationCode(db, normalizedEmail, services.VerificationPurpose(p)); err != nil {
+		c.JSON(http.StatusBadRequest, models.APIResponse{Success: false, Message: err.Error(), Error: err.Error()})
 		return
 	}
 
@@ -271,6 +284,7 @@ func (ec *EmailController) UpdateSettings(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, models.APIResponse{Success: false, Message: "Failed to save email settings", Error: err.Error()})
 		return
 	}
+	_ = services.ClearRedisByPrefixes(c.Request.Context(), "cache:public:config:")
 
 	hasPass := strings.TrimSpace(s.SMTPPassword) != ""
 	hasResend := strings.TrimSpace(s.ResendAPIKey) != ""

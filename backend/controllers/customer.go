@@ -124,8 +124,23 @@ func (cc *CustomerController) Register(c *gin.Context) {
 	}
 
 	db := config.GetDB()
+	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
+	req.FullName = strings.TrimSpace(req.FullName)
+	req.Phone = strings.TrimSpace(req.Phone)
+	req.Company = strings.TrimSpace(req.Company)
 
-	// Email verification (optional, controlled by admin settings)
+	// Check if email already exists BEFORE consuming verification code
+	var existingCustomer models.Customer
+	if err := db.Where("LOWER(email) = ?", req.Email).First(&existingCustomer).Error; err == nil {
+		c.JSON(http.StatusConflict, models.APIResponse{
+			Success: false,
+			Message: "This email is already registered. Please sign in instead.",
+			Error:   "email_exists",
+		})
+		return
+	}
+
+	// Email verification (controlled by admin settings)
 	if setting, err := services.GetOrCreateEmailSetting(db); err == nil {
 		if setting.Enabled && setting.VerificationEnabled {
 			if strings.TrimSpace(req.EmailCode) == "" {
@@ -137,17 +152,6 @@ func (cc *CustomerController) Register(c *gin.Context) {
 				return
 			}
 		}
-	}
-
-	// Check if email already exists
-	var existingCustomer models.Customer
-	if err := db.Where("email = ?", req.Email).First(&existingCustomer).Error; err == nil {
-		c.JSON(http.StatusConflict, models.APIResponse{
-			Success: false,
-			Message: "Email already registered",
-			Error:   "email_exists",
-		})
-		return
 	}
 
 	// Hash password
@@ -181,6 +185,9 @@ func (cc *CustomerController) Register(c *gin.Context) {
 		})
 		return
 	}
+
+	// Send welcome email asynchronously (best-effort)
+	go services.SendWelcomeEmail(db, customer)
 
 	// Generate JWT token
 	token, err := utils.GenerateCustomerJWT(customer.ID, customer.Email)

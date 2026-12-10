@@ -12,7 +12,7 @@ import ProductDetailClient from './ProductDetailClient';
 import MarkdownContent from '@/components/MarkdownContent';
 import { buildDisplayedProductDescription, descriptionFingerprint } from '@/lib/product-description-display';
 import { ReactQueryProvider } from '@/lib/react-query';
-import { redirect, notFound } from 'next/navigation';
+import { permanentRedirect, notFound } from 'next/navigation';
 
 const DEFAULT_SITE_NAME = 'Vcocnc';
 const GENERIC_BRAND_LABEL = 'industrial automation';
@@ -273,7 +273,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   // Canonical redirect to the normalized product slug shared with sitemap and links.
   const canonicalId = getCanonicalProductSlug(initialProduct, sku || '');
   if (canonicalId && canonicalId !== slug) {
-    redirect(`/products/${canonicalId}`);
+    permanentRedirect(`/products/${canonicalId}`);
   }
 
   // Template compatibility/installation/maintenance/FAQ copy is hidden on the

@@ -20,11 +20,18 @@ export async function GET() {
       if (batch.length < 100 || page >= (response.total_pages || 0)) break
     }
 
+    const latestArticleLastMod = articles.reduce((latest, article) => {
+      const candidate = article.updated_at || article.published_at || article.created_at;
+      if (!candidate) return latest;
+      const iso = new Date(candidate).toISOString();
+      return !latest || iso > latest ? iso : latest;
+    }, '') || '2026-12-09T00:00:00.000Z';
+
     const urls = [
       // News listing page
       {
         url: `${baseUrl}/news`,
-        lastModified: new Date().toISOString(),
+        lastModified: latestArticleLastMod,
       },
       // Individual article pages
       ...articles.map((article) => ({

@@ -46,7 +46,11 @@ import { queryKeys } from '@/lib/react-query';
 import { Order } from '@/types';
 import { OrderService } from '@/services';
 import { formatCurrency } from '@/lib/utils';
-import AIAgentAssistant from '@/components/admin/AIAgentAssistant';
+import dynamic from 'next/dynamic';
+
+const AIAgentAssistant = dynamic(() => import('@/components/admin/AIAgentAssistant'), {
+  ssr: false,
+});
 
 type NavItem = {
   key: string;
@@ -239,11 +243,11 @@ function AdminLayoutInner({ children }: AdminLayoutProps) {
 
   const { data: recentOrdersData, isFetching: isRecentOrdersFetching } = useQuery({
     queryKey: queryKeys.orders.recent(),
-    queryFn: () => OrderService.getOrders({ page: 1, page_size: 20 }),
-    enabled: !!user,
-    refetchInterval: 30000,
-    refetchIntervalInBackground: true,
-    staleTime: 5000,
+    queryFn: () => OrderService.getOrders({ page: 1, page_size: 10 }),
+    enabled: user?.role === 'admin',
+    refetchInterval: 90_000,
+    refetchIntervalInBackground: false,
+    staleTime: 60_000,
   });
 
   const recentOrders = useMemo<Order[]>(() => recentOrdersData?.data ?? [], [recentOrdersData]);
@@ -329,15 +333,21 @@ function AdminLayoutInner({ children }: AdminLayoutProps) {
       // ignore
     }
 
+    let rafId: number | null = null;
     const onScroll = () => {
-      try {
-        window.sessionStorage.setItem(key, String(el.scrollTop || 0));
-      } catch {
-        // ignore
-      }
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        try {
+          window.sessionStorage.setItem(key, String(el.scrollTop || 0));
+        } catch {
+          // ignore
+        }
+      });
     };
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
       el.removeEventListener('scroll', onScroll);
       try {
         window.sessionStorage.setItem(key, String(el.scrollTop || 0));
@@ -415,44 +425,44 @@ function AdminLayoutInner({ children }: AdminLayoutProps) {
     <div className={`admin-shell flex h-screen h-dvh overflow-hidden ${rail ? 'admin-shell--rail' : ''}`}>
       {/* Mobile overlay */}
       <div
-        className={`fixed inset-0 z-40 bg-[#0b0f17]/60 backdrop-blur-[2px] transition-opacity duration-300 lg:hidden ${
+        className={`fixed inset-0 z-40 bg-zinc-950/35 backdrop-blur-[2px] transition-opacity duration-200 lg:hidden ${
           sidebarOpen ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
         onClick={() => setSidebarOpen(false)}
         aria-hidden="true"
       />
 
-      {/* Sidebar */}
+      {/* Minimalist Light Sidebar */}
       <aside
-        className={`admin-sidebar fixed inset-y-0 left-0 z-50 flex h-screen h-dvh w-[17rem] max-w-[86vw] flex-col transition-[transform,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:static lg:translate-x-0 ${
-          rail ? 'lg:w-[4.75rem]' : 'lg:w-[17rem]'
+        className={`admin-sidebar fixed inset-y-0 left-0 z-50 flex h-screen h-dvh w-[15.5rem] max-w-[84vw] flex-col transition-[transform,width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] lg:static lg:translate-x-0 ${
+          rail ? 'lg:w-[4.25rem]' : 'lg:w-[15.5rem]'
         } ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}
         aria-label={t('admin.menu', 'Menu')}
       >
         {/* Brand */}
-        <div className="flex h-16 shrink-0 items-center justify-between gap-2 px-4">
-          <Link href="/admin" prefetch={false} className="flex min-w-0 items-center gap-3">
+        <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-zinc-100 px-3.5">
+          <Link href="/admin" prefetch={false} className="flex min-w-0 items-center gap-2.5">
             <span className="admin-logo-mark">V</span>
-            <span className={`admin-rail-hide min-w-0 leading-tight`}>
-              <span className="block truncate text-[15px] font-extrabold tracking-tight text-white">Vcocnc</span>
-              <span className="block truncate text-[11px] font-medium uppercase tracking-[0.16em] text-yellow-400/80">
-                {t('admin.panel', 'Admin Panel')}
+            <span className="admin-rail-hide min-w-0 leading-tight">
+              <span className="block truncate text-[14px] font-semibold tracking-tight text-zinc-950">Vcocnc</span>
+              <span className="block truncate text-[10px] font-medium text-zinc-400">
+                {locale === 'zh' ? '管理控制台' : 'Admin Console'}
               </span>
             </span>
           </Link>
           <button
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-white/10 hover:text-white lg:hidden"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 lg:hidden"
             onClick={() => setSidebarOpen(false)}
             aria-label="Close menu"
           >
-            <XMarkIcon className="h-5 w-5" />
+            <XMarkIcon className="h-4 w-4" />
           </button>
         </div>
 
         {/* Menu search */}
-        <div className="admin-rail-hide shrink-0 px-3 pb-2">
+        <div className="admin-rail-hide shrink-0 px-3 pt-3 pb-2">
           <label className="admin-nav-search">
-            <MagnifyingGlassIcon className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
+            <MagnifyingGlassIcon className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
             <input
               ref={navSearchRef}
               value={navQuery}
@@ -463,10 +473,10 @@ function AdminLayoutInner({ children }: AdminLayoutProps) {
                   (e.target as HTMLInputElement).blur();
                 }
               }}
-              placeholder={locale === 'zh' ? '搜索菜单…' : 'Search menu…'}
+              placeholder={locale === 'zh' ? '快速跳转…' : 'Jump to…'}
               aria-label={locale === 'zh' ? '搜索菜单' : 'Search menu'}
             />
-            <kbd className="hidden rounded border border-white/10 px-1.5 text-[10px] font-semibold text-gray-500 lg:inline">Ctrl K</kbd>
+            <kbd className="hidden rounded border border-zinc-200 bg-white px-1 py-0.5 text-[10px] font-medium text-zinc-400 lg:inline">⌘K</kbd>
           </label>
         </div>
 
@@ -510,33 +520,16 @@ function AdminLayoutInner({ children }: AdminLayoutProps) {
           ))}
         </nav>
 
-        {/* User + collapse */}
-        <div className="shrink-0 border-t border-white/[0.06] p-3">
-          <div className="flex items-center gap-3 rounded-xl px-2 py-2">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-yellow-300 to-amber-500 text-xs font-black text-black">
-              {getInitials(displayName)}
-            </span>
-            <div className="admin-rail-hide min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-white">{displayName}</p>
-              <p className="truncate text-[11px] uppercase tracking-wider text-gray-500">{user?.role}</p>
-            </div>
-            <button
-              onClick={handleLogout}
-              className="admin-rail-hide flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-white/10 hover:text-white"
-              title={t('action.signOut', 'Sign out')}
-              aria-label={t('action.signOut', 'Sign out')}
-            >
-              <ArrowRightOnRectangleIcon className="h-4 w-4" />
-            </button>
-          </div>
+        {/* Minimalist sidebar footer */}
+        <div className="shrink-0 border-t border-zinc-100 p-2.5">
           <button
             type="button"
             onClick={toggleCollapsed}
-            className="mt-1 hidden w-full items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs font-medium text-gray-500 transition hover:bg-white/5 hover:text-gray-200 lg:flex"
+            className="hidden w-full items-center justify-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 lg:flex"
             aria-label={rail ? (locale === 'zh' ? '展开侧栏' : 'Expand sidebar') : (locale === 'zh' ? '收起侧栏' : 'Collapse sidebar')}
             title={rail ? (locale === 'zh' ? '展开侧栏' : 'Expand sidebar') : (locale === 'zh' ? '收起侧栏' : 'Collapse sidebar')}
           >
-            {rail ? <ChevronDoubleRightIcon className="h-4 w-4" /> : <ChevronDoubleLeftIcon className="h-4 w-4" />}
+            {rail ? <ChevronDoubleRightIcon className="h-3.5 w-3.5" /> : <ChevronDoubleLeftIcon className="h-3.5 w-3.5" />}
             <span className="admin-rail-hide">{locale === 'zh' ? '收起侧栏' : 'Collapse'}</span>
           </button>
         </div>
@@ -545,7 +538,7 @@ function AdminLayoutInner({ children }: AdminLayoutProps) {
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="admin-topbar">
-          <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+          <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <button
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 lg:hidden"
@@ -571,7 +564,7 @@ function AdminLayoutInner({ children }: AdminLayoutProps) {
                 href="/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hidden items-center gap-1.5 rounded-full border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-600 transition hover:border-gray-900 hover:text-gray-900 md:inline-flex"
+                className="hidden items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-950 md:inline-flex"
               >
                 {locale === 'zh' ? '查看网站' : 'View site'}
                 <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -686,14 +679,14 @@ function AdminLayoutInner({ children }: AdminLayoutProps) {
                 </button>
               </div>
 
-              {/* User chip */}
-              <div className="ml-1 hidden items-center gap-2.5 border-l border-gray-200 pl-3 md:flex">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0b0f17] text-[11px] font-black text-yellow-400">
+              {/* Minimalist user chip */}
+              <div className="ml-1 hidden items-center gap-2 border-l border-zinc-200 pl-3 md:flex">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-semibold text-white">
                   {getInitials(displayName)}
                 </span>
                 <div className="hidden leading-tight xl:block">
-                  <p className="max-w-[10rem] truncate text-sm font-semibold text-gray-900">{displayName}</p>
-                  <p className="text-[11px] uppercase tracking-wider text-gray-500">{user?.role}</p>
+                  <p className="max-w-[10rem] truncate text-xs font-semibold text-zinc-900">{displayName}</p>
+                  <p className="text-[10px] uppercase tracking-wider text-zinc-400">{user?.role}</p>
                 </div>
               </div>
 

@@ -178,6 +178,16 @@ export function Footer() {
           </div>
         </div>
 
+        {/* Invisible scraper honeypot (disallowed in robots.txt; humans & verified SEO/AI bots never visit) */}
+        <a
+          href="/_vco_trap/parts-index"
+          rel="nofollow noindex"
+          aria-hidden="true"
+          tabIndex={-1}
+          style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', overflow: 'hidden', opacity: 0, pointerEvents: 'none' }}
+        >
+          Catalog index
+        </a>
         {/* Bottom Bar */}
         <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-white/10 py-6 md:flex-row">
           <div className="text-sm text-gray-500">

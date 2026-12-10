@@ -62,9 +62,9 @@ export default function NewsPageClient({ initialData, searchParams }: NewsPageCl
         <div className="page-hero">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
             <div className="text-center">
-              <h1 className="text-3xl sm:text-5xl font-black tracking-tight mb-4">News & Articles</h1>
+              <h1 className="text-3xl sm:text-5xl font-black tracking-tight mb-4">CNC &amp; Automation News &amp; Technical Guides</h1>
               <p className="text-gray-300 text-lg max-w-2xl mx-auto mb-8">
-                Latest insights, technical guides, and industry news about industrial automation and CNC equipment.
+                Field troubleshooting checklists, drive &amp; motor replacement guides, and spare parts insights for FANUC, Siemens, Mitsubishi, Yaskawa, Keyence, and ABB systems.
               </p>
 
               {/* Search */}
@@ -80,6 +80,27 @@ export default function NewsPageClient({ initialData, searchParams }: NewsPageCl
                   />
                 </div>
               </form>
+
+              {/* Quick Brand Catalog Hubs (Internal Linking) */}
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2 text-xs">
+                <span className="text-gray-400 mr-1">Browse parts by brand:</span>
+                {[
+                  { label: 'FANUC Parts', href: '/categories/fanuc' },
+                  { label: 'Siemens Parts', href: '/categories/siemens' },
+                  { label: 'KEYENCE Sensors', href: '/categories/keyence' },
+                  { label: 'Mitsubishi Servo', href: '/categories/mitsubishi' },
+                  { label: 'Yaskawa Servo', href: '/categories/yaskawa' },
+                  { label: 'ABB Parts', href: '/categories/abb' },
+                ].map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-gray-100 hover:bg-yellow-400 hover:text-gray-900 hover:border-yellow-400 transition-colors font-medium"
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+              </div>
             </div>
           </div>
         </div>

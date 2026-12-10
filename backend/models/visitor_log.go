@@ -34,9 +34,14 @@ type AnalyticsSetting struct {
 	TrackingEnabled     bool       `gorm:"default:true" json:"tracking_enabled"`
 	TrackingCodeEnabled bool       `gorm:"default:false" json:"tracking_code_enabled"`
 	TrackingCode        string     `gorm:"type:text" json:"tracking_code"`
+	// ExcludeAdmin drops storefront visits made while logged in to the admin.
+	ExcludeAdmin        bool       `gorm:"default:true" json:"exclude_admin"`
+	// ExcludedIPs is a newline/comma separated list of IPs or CIDR ranges.
+	ExcludedIPs         string     `gorm:"type:text" json:"excluded_ips"`
 	LastCleanupAt       *time.Time `json:"last_cleanup_at"`
 	CreatedAt           time.Time  `json:"created_at"`
 	UpdatedAt           time.Time  `json:"updated_at"`
+	YourIP              string     `gorm:"-" json:"your_ip,omitempty"`
 }
 
 func (AnalyticsSetting) TableName() string {

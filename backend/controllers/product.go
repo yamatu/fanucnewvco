@@ -2,6 +2,8 @@ package controllers
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fanuc-backend/config"
 	"fanuc-backend/models"
@@ -266,8 +268,16 @@ func convertToProductResponse(product models.Product) ProductResponse {
 func (pc *ProductController) GetProducts(c *gin.Context) {
 	db := config.GetDB()
 
-	// Parse pagination parameters
-	page, pageSize := utils.ParsePaginationWithMax(c.Query("page"), c.Query("page_size"), 500)
+	// Parse pagination parameters (tighten external public cap to prevent bulk catalog scraping;
+	// admin panel and internal Docker SSR/sitemap calls retain up to 500).
+	isPublicRoute := strings.Contains(c.FullPath(), "/public/")
+	maxPageSize := 500
+	if isPublicRoute && !isDirectPrivateCaller(c) {
+		if shield := services.GetBotShieldSetting(db); shield != nil && shield.Enabled && shield.PublicAPIMaxPageSize > 0 {
+			maxPageSize = shield.PublicAPIMaxPageSize
+		}
+	}
+	page, pageSize := utils.ParsePaginationWithMax(c.Query("page"), c.Query("page_size"), maxPageSize)
 	offset := utils.CalculateOffset(page, pageSize)
 
 	// Parse filters
@@ -297,8 +307,17 @@ func (pc *ProductController) GetProducts(c *gin.Context) {
 		if hasImagesTable() {
 			query = query.Preload("Images")
 		}
-	} else {
+	} else if c.Query("include_attributes") == "true" {
 		query = withProductPreloads(db.Model(&models.Product{}))
+	} else {
+		// Admin list view skips preloading the 1.29M-row product_attributes table
+		// and purchase_links; full preloads remain active on single-product GET.
+		query = db.Model(&models.Product{}).
+			Preload("Category").
+			Preload("Translations")
+		if hasImagesTable() {
+			query = query.Preload("Images")
+		}
 	}
 
 	// Apply filters
@@ -387,11 +406,38 @@ func (pc *ProductController) GetProducts(c *gin.Context) {
 	}
 	query = query.Order(orderColumn + " " + sortDir).Order("id " + sortDir)
 
-	// Get total count
+	// Get total count (cached 20s in Redis for non-search queries to avoid repeated 540k-row COUNTs)
 	var total int64
-	query.Count(&total)
+	countCached := false
+	var countCacheKey string
+	if search == "" {
+		if rdb := config.GetRedis(); rdb != nil {
+			sig := fmt.Sprintf("%v|%s|%v|%s|%s|%s|%s|%s|%s|%s|%s",
+				isPublic, categoryID, includeDesc, brand, isActive, isFeatured,
+				aiSEOStatus, seoNoIndex, priceStatus, c.Query("min_price"), c.Query("max_price"))
+			h := sha256.Sum256([]byte(sig))
+			countCacheKey = "cache:products:count:" + hex.EncodeToString(h[:12])
+			rctx, rcancel := context.WithTimeout(c.Request.Context(), 150*time.Millisecond)
+			if v, err := rdb.Get(rctx, countCacheKey).Int64(); err == nil {
+				total = v
+				countCached = true
+			}
+			rcancel()
+		}
+	}
+	if !countCached {
+		query.Session(&gorm.Session{}).Count(&total)
+		if countCacheKey != "" {
+			if rdb := config.GetRedis(); rdb != nil {
+				wctx, wcancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+				_ = rdb.Set(wctx, countCacheKey, total, 20*time.Second).Err()
+				wcancel()
+			}
+		}
+	}
 
-	// Get products
+	// Get products (use Deferred Join / Late Row Lookup when offset >= 200 so MySQL
+	// walks only the covering index instead of reading tens of thousands of full rows)
 	findQuery := query
 	if isPublic && categoryID != "" && search == "" && brand == "" && isFeatured == "" &&
 		aiSEOStatus == "" && seoNoIndex == "" && priceStatus == "" && orderColumn == "created_at" &&
@@ -399,13 +445,58 @@ func (pc *ProductController) GetProducts(c *gin.Context) {
 		findQuery = query.Session(&gorm.Session{}).Table("products FORCE INDEX (idx_products_category_active_created)")
 	}
 	var products []models.Product
-	if err := findQuery.Offset(offset).Limit(pageSize).Find(&products).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, models.APIResponse{
-			Success: false,
-			Message: "Failed to fetch products",
-			Error:   err.Error(),
-		})
-		return
+	if offset >= 200 && db.Dialector.Name() == "mysql" {
+		var pageIDs []uint
+		if err := findQuery.Session(&gorm.Session{}).Select("id").Offset(offset).Limit(pageSize).Pluck("id", &pageIDs).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, models.APIResponse{
+				Success: false,
+				Message: "Failed to fetch product IDs",
+				Error:   err.Error(),
+			})
+			return
+		}
+		if len(pageIDs) > 0 {
+			var fetched []models.Product
+			var preloadDB *gorm.DB
+			if !isPublic && c.Query("include_attributes") == "true" {
+				preloadDB = withProductPreloads(db.Model(&models.Product{}))
+			} else {
+				preloadDB = db.Model(&models.Product{}).Preload("Category").Preload("Translations")
+				if isPublic {
+					preloadDB = preloadDB.Preload("Category.Translations")
+				}
+				if hasImagesTable() {
+					preloadDB = preloadDB.Preload("Images")
+				}
+			}
+			if err := preloadDB.Where("id IN ?", pageIDs).Find(&fetched).Error; err != nil {
+				c.JSON(http.StatusInternalServerError, models.APIResponse{
+					Success: false,
+					Message: "Failed to fetch products",
+					Error:   err.Error(),
+				})
+				return
+			}
+			byID := make(map[uint]models.Product, len(fetched))
+			for _, item := range fetched {
+				byID[item.ID] = item
+			}
+			products = make([]models.Product, 0, len(pageIDs))
+			for _, id := range pageIDs {
+				if item, ok := byID[id]; ok {
+					products = append(products, item)
+				}
+			}
+		}
+	} else {
+		if err := findQuery.Offset(offset).Limit(pageSize).Find(&products).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, models.APIResponse{
+				Success: false,
+				Message: "Failed to fetch products",
+				Error:   err.Error(),
+			})
+			return
+		}
 	}
 
 	// Convert products to response format with deserialized image URLs

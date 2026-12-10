@@ -8,6 +8,7 @@ import { CacheService, HotlinkService } from '@/services';
 import type { CloudflareCacheSettingResponse } from '@/services/cache.service';
 import type { HotlinkProtectionSettingResponse } from '@/services/hotlink.service';
 import { useAdminI18n } from '@/lib/admin-i18n';
+import BotShieldPanel from '@/components/admin/BotShieldPanel';
 
 function splitUrls(input: string): string[] {
   return input
@@ -199,6 +200,9 @@ export default function AdminCachePage() {
             <div className={`px-3 py-1 rounded-full text-sm font-medium ${statusPill.cls}`}>{statusPill.text}</div>
           )}
         </div>
+
+        {/* Pure-Code Anti-Bot Shield & Official Bot Verifier */}
+        <BotShieldPanel />
 
         {/* Settings */}
         <div className="bg-white rounded-lg shadow p-6 space-y-4">

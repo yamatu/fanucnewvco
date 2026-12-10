@@ -75,8 +75,18 @@ func ConnectDatabase() {
 		logMode = logger.Info
 	}
 
+	gormLogger := logger.New(
+		log.New(os.Stdout, "\r\n", log.LstdFlags),
+		logger.Config{
+			SlowThreshold:             500 * time.Millisecond,
+			LogLevel:                  logMode,
+			IgnoreRecordNotFoundError: true,
+			Colorful:                  false,
+		},
+	)
 	DB, err = gorm.Open(mysql.Open(dsn), &gorm.Config{
-		Logger:                                   logger.Default.LogMode(logMode),
+		Logger:                                   gormLogger,
+		SkipDefaultTransaction:                   true,
 		DisableForeignKeyConstraintWhenMigrating: true,
 	})
 
@@ -1061,6 +1071,12 @@ func MigratedModels() []interface{} {
 		&models.ProductCatalogImportJob{},
 		&models.VisitorLog{},
 		&models.AnalyticsSetting{},
+		&models.AnalyticsEvent{},
+		&models.AnalyticsSession{},
+		&models.EmailUnsubscribe{},
+		&models.EmailCampaign{},
+		&models.EmailCampaignRecipient{},
+		&models.BotShieldSetting{},
 		// News / Articles
 		&models.Article{},
 		&models.ArticleTranslation{},

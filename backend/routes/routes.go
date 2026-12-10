@@ -54,6 +54,7 @@ func SetupRoutes(r *gin.Engine) {
 	homepageDraftController := &controllers.HomepageDraftController{}
 	turnstileController := &controllers.TurnstileController{}
 	googleLoginSettingsController := &controllers.GoogleLoginSettingsController{}
+	botShieldController := &controllers.BotShieldController{}
 	// Resume durable product catalog imports after a backend restart.
 	services.StartProductCatalogImportDaemon(db)
 
@@ -91,7 +92,7 @@ func SetupRoutes(r *gin.Engine) {
 
 			// Shipping (public)
 			public.GET("/shipping/countries", middleware.CachePublicGET(middleware.CacheTTLShipping(), "cache:public:shipping_countries:"), shippingRateController.PublicCountries)
-			public.GET("/shipping/quote", shippingRateController.PublicQuote)
+			public.GET("/shipping/quote", middleware.CachePublicGET(180*time.Second, "cache:public:shipping_quote:"), shippingRateController.PublicQuote)
 			public.GET("/shipping/free-countries", middleware.CachePublicGET(middleware.CacheTTLShipping(), "cache:public:shipping_countries:"), shippingRateController.PublicFreeShippingCountries)
 			public.GET("/shipping/merchant-quotes", middleware.CachePublicGET(middleware.CacheTTLShipping(), "cache:public:shipping_countries:"), merchantFeedController.GetMerchantShippingQuotes)
 			public.GET("/merchant/feed.xml", merchantFeedController.GetMerchantFeedXML)
@@ -107,26 +108,37 @@ func SetupRoutes(r *gin.Engine) {
 			// Homepage Content (public read access) - cached
 			public.GET("/homepage-content", middleware.CachePublicGET(middleware.CacheTTLHomepage(), "cache:public:homepage:"), homepageContentController.GetHomepageContents)
 
-			public.GET("/homepage-content/section/:section_key", homepageContentController.GetHomepageContentBySection)
+			public.GET("/homepage-content/section/:section_key", middleware.CachePublicGET(middleware.CacheTTLHomepage(), "cache:public:homepage:"), homepageContentController.GetHomepageContentBySection)
 
 			// Company Profile (public read access) - cached
 			public.GET("/company-profile", middleware.CachePublicGET(middleware.CacheTTLHomepage(), "cache:public:company_profile:"), companyProfileController.GetCompanyProfile)
 			public.GET("/analytics/config", middleware.CachePublicGET(middleware.CacheTTLHomepage(), "cache:public:analytics:"), analyticsController.GetTrackingCode)
+			public.POST("/analytics/collect", middleware.IPRateLimit("analytics_collect", 1200, time.Hour), analyticsController.Collect)
 
-			// Contact form submission (public access)
-			public.POST("/contact", contactHandler.SubmitContact)
+			// Pure-code Anti-Bot Shield (internal inspect, PoW verify, honeypot trap)
+			public.POST("/shield/inspect", botShieldController.Inspect)
+			public.GET("/shield/hotlist", botShieldController.Hotlist)
+			public.GET("/shield/badge", botShieldController.ServeBadge)
+			public.POST("/shield/pow/verify", middleware.IPRateLimit("shield_pow_verify", 40, 5*time.Minute), botShieldController.VerifyPoW)
+			public.GET("/shield/honeypot", botShieldController.Honeypot)
+			public.POST("/shield/honeypot", botShieldController.Honeypot)
 
-			// Coupon validation (public access)
-			public.POST("/coupons/validate", couponController.ValidateCoupon)
+			// Contact form submission (public access, rate limited)
+			public.POST("/contact", middleware.IPRateLimit("public_contact", 8, 10*time.Minute), contactHandler.SubmitContact)
 
-			// PayPal (public config)
-			public.GET("/paypal/config", payPalController.GetPublicConfig)
-			public.GET("/turnstile/config", turnstileController.GetPublicConfig)
-			public.GET("/social-links", socialLinksController.GetPublicConfig)
+			// Coupon validation (public access, anti-enumeration rate limit)
+			public.POST("/coupons/validate", middleware.IPRateLimit("coupon_validate", 25, 5*time.Minute), couponController.ValidateCoupon)
 
-			// Email (public)
-			public.GET("/email/config", emailController.GetPublicConfig)
-			public.POST("/email/send-code", emailController.SendCode)
+			// Public store configuration (cached in Redis)
+			public.GET("/paypal/config", middleware.CachePublicGET(300*time.Second, "cache:public:config:"), payPalController.GetPublicConfig)
+			public.GET("/turnstile/config", middleware.CachePublicGET(300*time.Second, "cache:public:config:"), turnstileController.GetPublicConfig)
+			public.GET("/social-links", middleware.CachePublicGET(300*time.Second, "cache:public:config:"), socialLinksController.GetPublicConfig)
+
+			// Email (public config cached, send-code rate limited, RFC 8058 one-click unsubscribe)
+			public.GET("/email/config", middleware.CachePublicGET(300*time.Second, "cache:public:config:"), emailController.GetPublicConfig)
+			public.POST("/email/send-code", middleware.IPRateLimit("email_send_code", 6, 10*time.Minute), emailController.SendCode)
+			public.GET("/email/unsubscribe", emailController.Unsubscribe)
+			public.POST("/email/unsubscribe", emailController.Unsubscribe)
 			public.GET("/indexnow/key", indexNowController.GetPublicKey)
 
 			// News / Articles (public read access)
@@ -141,7 +153,7 @@ func SetupRoutes(r *gin.Engine) {
 		{
 			auth.POST("/login", middleware.LoginRateLimitMiddleware(), authController.Login)
 			auth.POST("/password-reset/request", middleware.LoginRateLimitMiddleware(), authController.RequestPasswordReset)
-			auth.POST("/password-reset/confirm", authController.ConfirmPasswordReset)
+			auth.POST("/password-reset/confirm", middleware.IPRateLimit("admin_reset_confirm", 10, 15*time.Minute), authController.ConfirmPasswordReset)
 
 			// Protected auth routes
 			authProtected := auth.Group("")
@@ -183,7 +195,7 @@ func SetupRoutes(r *gin.Engine) {
 				aiAgent.POST("/seo/jobs/:id/pause", aiAgentController.PauseSEOJob)
 				aiAgent.POST("/seo/jobs/:id/resume", aiAgentController.ResumeSEOJob)
 				aiAgent.POST("/seo/jobs/:id/end", aiAgentController.EndPausedSEOJob)
-				aiAgent.GET("/seo/stats", aiAgentController.GetSEOStats)
+				aiAgent.GET("/seo/stats", middleware.CachePublicGET(30*time.Second, "cache:admin:aiseo:"), aiAgentController.GetSEOStats)
 				aiAgent.GET("/prompts", aiAgentController.ListPromptPresets)
 				aiAgent.POST("/prompts", aiAgentController.CreatePromptPreset)
 				aiAgent.PUT("/prompts/:id", aiAgentController.UpdatePromptPreset)
@@ -202,17 +214,17 @@ func SetupRoutes(r *gin.Engine) {
 			dashboard := admin.Group("/dashboard")
 			dashboard.Use(middleware.EditorOrAdmin())
 			{
-				dashboard.GET("/stats", dashboardController.GetDashboardStats)
-				dashboard.GET("/recent-orders", dashboardController.GetRecentOrders)
-				dashboard.GET("/top-products", dashboardController.GetTopProducts)
-				dashboard.GET("/revenue", dashboardController.GetRevenueData)
+				dashboard.GET("/stats", middleware.CachePublicGET(30*time.Second, "cache:admin:dashboard:"), dashboardController.GetDashboardStats)
+				dashboard.GET("/recent-orders", middleware.CachePublicGET(15*time.Second, "cache:admin:dashboard:"), dashboardController.GetRecentOrders)
+				dashboard.GET("/top-products", middleware.CachePublicGET(60*time.Second, "cache:admin:dashboard:"), dashboardController.GetTopProducts)
+				dashboard.GET("/revenue", middleware.CachePublicGET(60*time.Second, "cache:admin:dashboard:"), dashboardController.GetRevenueData)
 			}
 
 			// Category management (admin and editor access)
 			categories := admin.Group("/categories")
 			categories.Use(middleware.EditorOrAdmin())
 			{
-				categories.GET("", categoryController.GetCategories)
+				categories.GET("", middleware.CachePublicGET(30*time.Second, "cache:admin:categories:"), categoryController.GetCategories)
 				categories.GET("/:id", categoryController.GetCategory)
 				categories.POST("", categoryController.CreateCategory)
 				categories.PUT("/reorder", categoryController.ReorderCategories)
@@ -315,8 +327,8 @@ func SetupRoutes(r *gin.Engine) {
 			shippingRates := admin.Group("/shipping-rates")
 			shippingRates.Use(middleware.EditorOrAdmin())
 			{
-				shippingRates.GET("", shippingRateController.AdminList)
-				shippingRates.GET("/world-countries", shippingRateController.WorldCountries)
+				shippingRates.GET("", middleware.CachePublicGET(30*time.Second, "cache:admin:shipping:"), shippingRateController.AdminList)
+				shippingRates.GET("/world-countries", middleware.CachePublicGET(300*time.Second, "cache:admin:shipping:"), shippingRateController.WorldCountries)
 				shippingRates.PUT("/country/:code", shippingRateController.UpsertCountryRate)
 				shippingRates.GET("/country/:code/table", shippingRateController.GetCountryPriceTable)
 				shippingRates.PUT("/country/:code/table", shippingRateController.SaveCountryPriceTable)
@@ -359,7 +371,7 @@ func SetupRoutes(r *gin.Engine) {
 			banners := admin.Group("/banners")
 			banners.Use(middleware.EditorOrAdmin())
 			{
-				banners.GET("", bannerController.GetBanners)
+				banners.GET("", middleware.CachePublicGET(30*time.Second, "cache:admin:banners:"), bannerController.GetBanners)
 				banners.GET("/:id", bannerController.GetBanner)
 				banners.POST("", bannerController.CreateBanner)
 				banners.PUT("/:id", bannerController.UpdateBanner)
@@ -421,6 +433,22 @@ func SetupRoutes(r *gin.Engine) {
 				backup.POST("/products/import/jobs/:id/resume", backupController.ResumeProductCatalogImport)
 				backup.DELETE("/products/import/jobs/:id", backupController.CancelProductCatalogImport)
 			}
+
+			// Pure-code Anti-Bot Shield & Verified Bot Console (admin only)
+			shield := admin.Group("/shield")
+			shield.Use(middleware.AdminOnly())
+			{
+				shield.GET("/overview", botShieldController.AdminOverview)
+				shield.GET("/telemetry", botShieldController.AdminGetTelemetry)
+				shield.PUT("/settings", botShieldController.AdminUpdateSettings)
+				shield.POST("/sync-bots", botShieldController.AdminSyncBots)
+				shield.DELETE("/bans/:ip", botShieldController.AdminUnbanIP)
+				shield.POST("/reset-stats", botShieldController.AdminResetStats)
+				shield.DELETE("/clusters", botShieldController.AdminClearBotCluster)
+			}
+			// Allow editors/admins viewing Visitor Analytics to ban/unban abusive IPs & subnets directly
+			admin.POST("/shield/bans", middleware.EditorOrAdmin(), botShieldController.AdminBanTarget)
+			admin.DELETE("/shield/bans", middleware.EditorOrAdmin(), botShieldController.AdminUnbanIP)
 
 			// Cache & CDN (admin only)
 			cache := admin.Group("/cache")
@@ -506,24 +534,34 @@ func SetupRoutes(r *gin.Engine) {
 			analytics := admin.Group("/analytics")
 			analytics.Use(middleware.EditorOrAdmin())
 			{
-				analytics.GET("/overview", analyticsController.GetOverview)
+				analytics.GET("/overview", middleware.CachePublicGET(30*time.Second, "cache:admin:analytics:v1:"), analyticsController.GetOverview)
 				analytics.GET("/visitors", analyticsController.GetVisitors)
-				analytics.GET("/countries", analyticsController.GetCountries)
-				analytics.GET("/pages", analyticsController.GetPages)
-				analytics.GET("/trends", analyticsController.GetTrends)
-				analytics.GET("/country-visitors", analyticsController.GetCountryVisitors)
-				analytics.GET("/product-skus", analyticsController.GetProductSKUs)
-				analytics.GET("/country-skus", analyticsController.GetCountrySKUs)
+				analytics.GET("/countries", middleware.CachePublicGET(30*time.Second, "cache:admin:analytics:v1:"), analyticsController.GetCountries)
+				analytics.GET("/pages", middleware.CachePublicGET(30*time.Second, "cache:admin:analytics:v1:"), analyticsController.GetPages)
+				analytics.GET("/trends", middleware.CachePublicGET(30*time.Second, "cache:admin:analytics:v1:"), analyticsController.GetTrends)
+				analytics.GET("/country-visitors", middleware.CachePublicGET(20*time.Second, "cache:admin:analytics:v1:"), analyticsController.GetCountryVisitors)
+				analytics.GET("/product-skus", middleware.CachePublicGET(30*time.Second, "cache:admin:analytics:v1:"), analyticsController.GetProductSKUs)
+				analytics.GET("/country-skus", middleware.CachePublicGET(30*time.Second, "cache:admin:analytics:v1:"), analyticsController.GetCountrySKUs)
 				analytics.GET("/settings", analyticsController.GetSettings)
 				analytics.PUT("/settings", analyticsController.UpdateSettings)
 				analytics.DELETE("/cleanup", middleware.AdminOnly(), analyticsController.ManualCleanup)
+				// v2: browser-collected visits (short Redis TTL eliminates redundant heavy aggregations)
+				analytics.GET("/v2/summary", middleware.CachePublicGET(15*time.Second, "cache:admin:analytics:v2:"), analyticsController.V2Summary)
+				analytics.GET("/v2/timeseries", middleware.CachePublicGET(15*time.Second, "cache:admin:analytics:v2:"), analyticsController.V2Timeseries)
+				analytics.GET("/v2/breakdown", middleware.CachePublicGET(15*time.Second, "cache:admin:analytics:v2:"), analyticsController.V2Breakdown)
+				analytics.GET("/v2/realtime", middleware.CachePublicGET(5*time.Second, "cache:admin:analytics:v2:rt:"), analyticsController.V2Realtime)
+				analytics.GET("/v2/sessions", middleware.CachePublicGET(8*time.Second, "cache:admin:analytics:v2:sess:"), analyticsController.V2Sessions)
+				analytics.GET("/v2/sessions/:id", analyticsController.V2SessionDetail)
+				analytics.GET("/v2/heatmap", middleware.CachePublicGET(30*time.Second, "cache:admin:analytics:v2:"), analyticsController.V2Heatmap)
+				analytics.GET("/v2/events", middleware.CachePublicGET(15*time.Second, "cache:admin:analytics:v2:"), analyticsController.V2Events)
+				analytics.GET("/v2/export", analyticsController.V2ExportCSV)
 			}
 
 			// News / Article management (editor/admin)
 			news := admin.Group("/news")
 			news.Use(middleware.EditorOrAdmin())
 			{
-				news.GET("", newsController.GetArticles)
+				news.GET("", middleware.CachePublicGET(15*time.Second, "cache:admin:news:"), newsController.GetArticles)
 				news.GET("/:id", newsController.GetArticle)
 				news.POST("", newsController.CreateArticle)
 				news.PUT("/:id", newsController.UpdateArticle)
@@ -539,6 +577,20 @@ func SetupRoutes(r *gin.Engine) {
 				email.POST("/test", emailController.SendTest)
 				email.POST("/send", emailController.Send)
 				email.POST("/broadcast", emailController.Broadcast)
+
+				// Industry-standard email marketing campaigns, segmentation & suppression list
+				marketing := email.Group("/marketing")
+				{
+					marketing.POST("/audience-preview", emailController.MarketingAudiencePreview)
+					marketing.GET("/contacts", emailController.MarketingContacts)
+					marketing.GET("/campaigns", emailController.ListMarketingCampaigns)
+					marketing.POST("/campaigns", emailController.CreateMarketingCampaign)
+					marketing.GET("/campaigns/:id", emailController.GetMarketingCampaign)
+					marketing.POST("/campaigns/:id/retry-failed", emailController.RetryMarketingCampaignFailed)
+					marketing.GET("/unsubscribes", emailController.ListEmailUnsubscribes)
+					marketing.POST("/unsubscribes", emailController.AddEmailUnsubscribe)
+					marketing.DELETE("/unsubscribes/:id", emailController.RemoveEmailUnsubscribe)
+				}
 
 				// Resend webhook management (proxy to Resend API)
 				resend := email.Group("/resend")
@@ -584,7 +636,7 @@ func SetupRoutes(r *gin.Engine) {
 			contacts.Use(middleware.EditorOrAdmin())
 			{
 				contacts.GET("", contactHandler.GetContacts)
-				contacts.GET("/stats", contactHandler.GetContactStats)
+				contacts.GET("/stats", middleware.CachePublicGET(20*time.Second, "cache:admin:contacts:"), contactHandler.GetContactStats)
 				contacts.GET("/:id", contactHandler.GetContact)
 				contacts.POST("/:id/notify", contactHandler.RetryContactNotification)
 				contacts.PUT("/:id", contactHandler.UpdateContactStatus)
@@ -618,8 +670,8 @@ func SetupRoutes(r *gin.Engine) {
 		publicOrders := v1.Group("/orders")
 		publicOrders.Use(middleware.OptionalCustomerAuth()) // Try to authenticate if token present
 		{
-			publicOrders.POST("", orderController.CreateOrder)
-			publicOrders.POST("/:id/payment", orderController.ProcessPayment)
+			publicOrders.POST("", middleware.IPRateLimit("order_create", 20, 10*time.Minute), orderController.CreateOrder)
+			publicOrders.POST("/:id/payment", middleware.IPRateLimit("order_payment", 20, 10*time.Minute), orderController.ProcessPayment)
 			publicOrders.POST("/track/:orderNumber/access", middleware.LoginRateLimitMiddleware(), orderController.VerifyOrderAccess)
 			publicOrders.POST("/track/:orderNumber/code", middleware.LoginRateLimitMiddleware(), orderController.SendOrderAccessCode)
 			publicOrders.GET("/track/:orderNumber", orderController.GetOrderByNumber) // Order tracking endpoint
@@ -628,10 +680,10 @@ func SetupRoutes(r *gin.Engine) {
 		// Customer authentication routes (public)
 		customer := v1.Group("/customer")
 		{
-			customer.POST("/register", customerController.Register)
-			customer.POST("/login", customerController.Login)
-			customer.POST("/password-reset/request", customerController.RequestPasswordReset)
-			customer.POST("/password-reset/confirm", customerController.ConfirmPasswordReset)
+			customer.POST("/register", middleware.IPRateLimit("cust_register", 6, 15*time.Minute), customerController.Register)
+			customer.POST("/login", middleware.IPRateLimit("cust_login", 15, 5*time.Minute), customerController.Login)
+			customer.POST("/password-reset/request", middleware.IPRateLimit("cust_reset_req", 5, 15*time.Minute), customerController.RequestPasswordReset)
+			customer.POST("/password-reset/confirm", middleware.IPRateLimit("cust_reset_confirm", 10, 15*time.Minute), customerController.ConfirmPasswordReset)
 
 			// Google sign-in / sign-up (OAuth authorization-code flow)
 			customer.GET("/google/config", customerController.GoogleConfig)
@@ -679,5 +731,6 @@ func SetupRoutes(r *gin.Engine) {
 	r.GET("/media-thumb/*path", mediaController.Thumbnail)
 	uploads := r.Group("/uploads")
 	uploads.Use(middleware.HotlinkProtectionMiddleware())
-	uploads.StaticFS("/", http.Dir("./uploads"))
+	uploads.Use(middleware.UploadSecurityHeadersMiddleware())
+	uploads.StaticFS("/", middleware.SafeUploadFS{Root: http.Dir("./uploads")})
 }

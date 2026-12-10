@@ -31,6 +31,18 @@ const (
 	redisPrefixAnalytics       = "cache:public:analytics:"
 	redisPrefixMerchantFeed    = "cache:public:merchant_feed:"
 	redisPrefixShipping        = "cache:public:shipping_countries:"
+	redisPrefixShippingQuote   = "cache:public:shipping_quote:"
+	redisPrefixBanners         = "cache:public:banners:"
+	redisPrefixCompanyProfile  = "cache:public:company_profile:"
+	redisPrefixPublicConfig    = "cache:public:config:"
+	redisPrefixProductCounts   = "cache:products:count:"
+	redisPrefixAdminCategories = "cache:admin:categories:"
+	redisPrefixAdminDashboard  = "cache:admin:dashboard:"
+	redisPrefixAdminShipping   = "cache:admin:shipping:"
+	redisPrefixAdminBanners    = "cache:admin:banners:"
+	redisPrefixAdminNews       = "cache:admin:news:"
+	redisPrefixAdminContacts   = "cache:admin:contacts:"
+	redisPrefixAdminAISEO      = "cache:admin:aiseo:"
 )
 
 func getSiteURLForPurge() string {
@@ -133,7 +145,7 @@ func ClearRedisByPrefixes(ctx context.Context, prefixes ...string) error {
 				return err
 			}
 			if len(keys) > 0 {
-				if err := rdb.Del(ctx, keys...).Err(); err != nil {
+				if err := rdb.Unlink(ctx, keys...).Err(); err != nil {
 					return err
 				}
 			}
@@ -176,7 +188,19 @@ func InvalidatePublicCaches(ctx context.Context, reason string, extraURLs []stri
 			redisPrefixNews,
 			redisPrefixAnalytics,
 			redisPrefixShipping,
+			redisPrefixShippingQuote,
 			redisPrefixMerchantFeed,
+			redisPrefixBanners,
+			redisPrefixCompanyProfile,
+			redisPrefixPublicConfig,
+			redisPrefixProductCounts,
+			redisPrefixAdminCategories,
+			redisPrefixAdminDashboard,
+			redisPrefixAdminShipping,
+			redisPrefixAdminBanners,
+			redisPrefixAdminNews,
+			redisPrefixAdminContacts,
+			redisPrefixAdminAISEO,
 		); err != nil {
 			log.Printf("cache invalidation: redis clear failed (%s): %v", reason, err)
 		}

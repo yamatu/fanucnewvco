@@ -73,13 +73,14 @@ const nextConfig: NextConfig = {
   // Note: experimental.inlineCss was evaluated and rejected: Next 15 embeds the
   // CSS both in <style> and in the RSC payload, so every HTML response grew
   // from ~30 KB to ~72 KB gzip while the stylesheet is cacheable on its own.
-  ...(buildWorkerCount
-    ? {
-        experimental: {
-          cpus: buildWorkerCount,
-        },
-      }
-    : {}),
+  experimental: {
+    optimizePackageImports: ['@heroicons/react', 'lucide-react', 'recharts'],
+    staleTimes: {
+      dynamic: 60,
+      static: 300,
+    },
+    ...(buildWorkerCount ? { cpus: buildWorkerCount } : {}),
+  },
 
   // Silence workspace root inference warning when monorepo-like structure exists
   outputFileTracingRoot: path.join(__dirname, '..'),
@@ -95,6 +96,27 @@ const nextConfig: NextConfig = {
       config.plugins?.push(excludeLegacyPolyfillFromManifestPlugin);
     }
     return config;
+  },
+
+  // Permanent SEO redirects: unify /blog -> /news and consolidate duplicate guide
+  async redirects() {
+    return [
+      {
+        source: '/blog',
+        destination: '/news',
+        permanent: true,
+      },
+      {
+        source: '/blog/:path*',
+        destination: '/news/:path*',
+        permanent: true,
+      },
+      {
+        source: '/news/fanuc-servo-motor-overheating-causes',
+        destination: '/news/fanuc-servo-motor-overheating-causes-prevention',
+        permanent: true,
+      },
+    ];
   },
 
   // API 重写配置，开发环境代理到后端
@@ -143,22 +165,62 @@ const nextConfig: NextConfig = {
   },
 
   async headers() {
+    const securityHeaders = [
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+    ];
+    const privateNoStore = [
+      { key: 'Cache-Control', value: 'private, no-store, max-age=0' },
+      { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+    ];
     return [
       {
-        source: '/_next/:path*',
+        source: '/(.*)',
+        headers: securityHeaders,
+      },
+      {
+        source: '/_next/static/:path*',
         headers: [
-          { key: 'Access-Control-Allow-Origin', value: '*' },
-          { key: 'Access-Control-Allow-Methods', value: 'GET, POST, PUT, DELETE, OPTIONS' },
-          { key: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization' },
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
         ],
       },
       {
-        source: '/api/:path*',
-        headers: [
-          { key: 'Access-Control-Allow-Origin', value: '*' },
-          { key: 'Access-Control-Allow-Methods', value: 'GET, POST, PUT, DELETE, OPTIONS' },
-          { key: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization' },
-        ],
+        source: '/admin/:path*',
+        headers: privateNoStore,
+      },
+      {
+        source: '/account/:path*',
+        headers: privateNoStore,
+      },
+      {
+        source: '/checkout',
+        headers: privateNoStore,
+      },
+      {
+        source: '/cart',
+        headers: privateNoStore,
+      },
+      {
+        source: '/login',
+        headers: privateNoStore,
+      },
+      {
+        source: '/register',
+        headers: privateNoStore,
+      },
+      {
+        source: '/unsubscribe',
+        headers: privateNoStore,
+      },
+      {
+        source: '/orders/:path*',
+        headers: privateNoStore,
+      },
+      {
+        source: '/page-preview/:path*',
+        headers: privateNoStore,
       },
       {
         source: '/:indexnowKey([A-Za-z0-9_-]{8,128}).txt',
@@ -228,10 +290,9 @@ const nextConfig: NextConfig = {
           { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
         ],
       },
-      // Short cache for main pages
+      // Short CDN cache for public storefront pages only (never admin/account/checkout/orders)
       {
-        // /images/* is excluded so its long-lived cache rule above is not overridden.
-        source: '/((?!api|_next|products|sitemap|homepage-preview|images/).*)',
+        source: '/((?!api|_next|products|sitemap|homepage-preview|page-preview|images/|admin|account|cart|checkout|login|register|forgot-password|orders|uploads|media-thumb|unsubscribe).*)',
         headers: [
           { key: 'Cache-Control', value: 'public, max-age=300, s-maxage=300, stale-while-revalidate=86400' },
         ],
@@ -240,6 +301,7 @@ const nextConfig: NextConfig = {
   },
 
   images: {
+    formats: ['image/avif', 'image/webp'],
     deviceSizes: [640, 750, 828, 1080, 1200],
     imageSizes: [64, 128, 256, 384],
     minimumCacheTTL: 604800,

@@ -5,14 +5,15 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 )
 
 var Redis *redis.Client
 
-// ConnectRedis initializes a global Redis client.
-// If REDIS_ADDR is empty, Redis remains nil and features using it will be disabled.
+// ConnectRedis initializes a tuned global Redis client with connection pooling
+// and tight timeouts so cache lookups never stall API goroutines.
 func ConnectRedis() {
 	addr := strings.TrimSpace(os.Getenv("REDIS_ADDR"))
 	if addr == "" {
@@ -30,9 +31,15 @@ func ConnectRedis() {
 	}
 
 	Redis = redis.NewClient(&redis.Options{
-		Addr:     addr,
-		Password: password,
-		DB:       db,
+		Addr:         addr,
+		Password:     password,
+		DB:           db,
+		PoolSize:     32,
+		MinIdleConns: 6,
+		DialTimeout:  2 * time.Second,
+		ReadTimeout:  400 * time.Millisecond,
+		WriteTimeout: 400 * time.Millisecond,
+		PoolTimeout:  1 * time.Second,
 	})
 }
 

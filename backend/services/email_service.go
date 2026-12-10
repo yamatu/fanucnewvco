@@ -184,36 +184,42 @@ type EmailSendOptions struct {
 }
 
 func SendEmail(db *gorm.DB, opts EmailSendOptions) error {
+	_, err := SendEmailWithResult(db, opts)
+	return err
+}
+
+// SendEmailWithResult sends an email and returns the provider message ID when available.
+func SendEmailWithResult(db *gorm.DB, opts EmailSendOptions) (string, error) {
 	s, err := GetOrCreateEmailSetting(db)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !s.Enabled {
-		return errors.New("email is disabled")
+		return "", errors.New("email is disabled")
 	}
 	provider := strings.ToLower(strings.TrimSpace(s.Provider))
 	if provider == "" {
 		provider = "smtp"
 	}
 	if provider == "resend" {
-		return sendResendEmail(db, s, opts)
+		return sendResendEmailWithID(db, s, opts)
 	}
 	if provider == "alimail" {
-		return sendAliMailEmail(s, opts)
+		return "", sendAliMailEmail(s, opts)
 	}
 	if provider != "smtp" {
-		return fmt.Errorf("unsupported email provider: %s", s.Provider)
+		return "", fmt.Errorf("unsupported email provider: %s", s.Provider)
 	}
 	host, port := normalizeSMTPHostAndPort(s.SMTPHost, s.SMTPPort)
 	if host == "" || port == 0 {
-		return errors.New("smtp is not configured")
+		return "", errors.New("smtp is not configured")
 	}
 	if s.FromEmail == "" {
-		return errors.New("from_email is required")
+		return "", errors.New("from_email is required")
 	}
 	pass, err := decryptString(s.SMTPPassword)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	msg := gomail.NewMessage()
@@ -254,16 +260,16 @@ func SendEmail(db *gorm.DB, opts EmailSendOptions) error {
 	// For "none", some servers allow plain on port 25.
 	// We keep gomail default behavior; users can set port/tls mode accordingly.
 
-	return d.DialAndSend(msg)
+	return "", d.DialAndSend(msg)
 }
 
-func sendResendEmail(db *gorm.DB, s *models.EmailSetting, opts EmailSendOptions) error {
+func sendResendEmailWithID(db *gorm.DB, s *models.EmailSetting, opts EmailSendOptions) (string, error) {
 	apiKey, err := GetDecryptedResendAPIKey(s)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if s.FromEmail == "" {
-		return errors.New("from_email is required")
+		return "", errors.New("from_email is required")
 	}
 	client := NewResendClient(apiKey)
 
@@ -281,8 +287,14 @@ func sendResendEmail(db *gorm.DB, s *models.EmailSetting, opts EmailSendOptions)
 		ReplyTo: firstNonEmptyEmail(strings.TrimSpace(opts.ReplyTo), strings.TrimSpace(s.ReplyTo)),
 		Headers: opts.Headers,
 	}
-	_, err = client.SendEmail(req)
-	return err
+	res, err := client.SendEmail(req)
+	if err != nil {
+		return "", err
+	}
+	if res == nil {
+		return "", nil
+	}
+	return res.ID, nil
 }
 
 type VerificationPurpose string
@@ -321,15 +333,20 @@ func CreateAndSendVerificationCode(db *gorm.DB, email string, purpose Verificati
 		return errors.New("email is required")
 	}
 
-	// basic resend throttling
+	// Resend throttling with exact remaining seconds
 	var last models.EmailVerificationCode
 	if err := db.Where("email = ? AND purpose = ?", normalizedEmail, string(purpose)).Order("created_at DESC").First(&last).Error; err == nil {
 		min := s.CodeResendSeconds
 		if min <= 0 {
 			min = 60
 		}
-		if time.Since(last.CreatedAt) < time.Duration(min)*time.Second {
-			return fmt.Errorf("please wait %d seconds before requesting another code", min)
+		elapsed := time.Since(last.CreatedAt)
+		if elapsed < time.Duration(min)*time.Second {
+			remain := int((time.Duration(min)*time.Second - elapsed).Seconds()) + 1
+			if remain < 1 {
+				remain = 1
+			}
+			return fmt.Errorf("please wait %d seconds before requesting another code", remain)
 		}
 	}
 
@@ -355,32 +372,51 @@ func CreateAndSendVerificationCode(db *gorm.DB, email string, purpose Verificati
 		return err
 	}
 
-	subject := "Your Vcocnc verification code"
+	heading := "Verify your email address"
+	intro := "Use the 6-digit verification code below to complete your Vcocnc account registration."
+	subject := fmt.Sprintf("Your Vcocnc verification code: %s", code)
 	if purpose == PurposeReset || purpose == PurposeAdminReset {
-		subject = "Reset your Vcocnc password"
+		heading = "Reset your password"
+		intro = "Use the 6-digit verification code below to reset your Vcocnc password."
+		subject = fmt.Sprintf("Reset your Vcocnc password: %s", code)
 	}
 
 	text := fmt.Sprintf(
-		"Vcocnc\n\nYour verification code is: %s\n\nThis code expires in %d minutes.\nIf you did not request this, you can ignore this email.\n\n--\nVcocnc Spare Parts\n",
-		code, expMin,
+		"Vcocnc Spare Parts\n\n%s\n\nVerification Code: %s\n\nThis code expires in %d minutes. If you did not request this code, you can safely ignore this email.\n\nhttps://www.vcocncspare.com\n",
+		intro, code, expMin,
 	)
 	html := fmt.Sprintf(
-		"<div style=\"font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;line-height:1.5;color:#111\">"+
-			"<h2 style=\"margin:0 0 12px 0\">Vcocnc Verification Code</h2>"+
-			"<p style=\"margin:0 0 14px 0\">Use the code below to continue:</p>"+
-			"<div style=\"font-size:28px;font-weight:700;letter-spacing:6px;background:#fff8e1;border:1px solid #fde68a;border-radius:10px;padding:14px 18px;display:inline-block\">%s</div>"+
-			"<p style=\"margin:14px 0 0 0;font-size:13px;color:#555\">Expires in %d minutes. If you did not request this, you can ignore this email.</p>"+
-			"<hr style=\"border:none;border-top:1px solid #eee;margin:18px 0\"/>"+
-			"<div style=\"font-size:12px;color:#777\">Vcocnc Spare Parts</div>"+
-			"</div>",
-		code, expMin,
+		`<!doctype html><html><body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">`+
+			`<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;padding:32px 16px;">`+
+			`<tr><td align="center">`+
+			`<table role="presentation" width="520" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%%;background:#ffffff;border:1px solid #e4e4e7;border-radius:12px;overflow:hidden;">`+
+			`<tr><td style="padding:20px 28px;background:#18181b;color:#ffffff;font-size:15px;font-weight:700;letter-spacing:-0.01em;">Vcocnc Spare Parts</td></tr>`+
+			`<tr><td style="padding:28px;">`+
+			`<h1 style="margin:0 0 8px 0;font-size:20px;line-height:1.3;color:#09090b;">%s</h1>`+
+			`<p style="margin:0 0 22px 0;font-size:14px;line-height:1.6;color:#52525b;">%s</p>`+
+			`<div style="text-align:center;background:#fafafa;border:1px solid #e4e4e7;border-radius:10px;padding:18px 20px;margin:0 0 22px 0;">`+
+			`<div style="font-size:11px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#71717a;margin-bottom:6px;">Verification Code</div>`+
+			`<div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:32px;font-weight:800;letter-spacing:8px;color:#09090b;">%s</div>`+
+			`</div>`+
+			`<p style="margin:0;font-size:13px;line-height:1.6;color:#71717a;">This code expires in <strong>%d minutes</strong>. Never share this code with anyone. If you did not request this, you can safely ignore this email.</p>`+
+			`</td></tr>`+
+			`<tr><td style="padding:16px 28px;background:#fafafa;border-top:1px solid #f4f4f5;font-size:12px;color:#a1a1aa;">`+
+			`Vcocnc · Industrial CNC &amp; Automation Spare Parts · <a href="https://www.vcocncspare.com" style="color:#52525b;text-decoration:none;">www.vcocncspare.com</a>`+
+			`</td></tr>`+
+			`</table></td></tr></table></body></html>`,
+		heading, intro, code, expMin,
 	)
 
 	headers := map[string]string{
 		"X-Entity-Ref-ID": fmt.Sprintf("verify:%s:%d", string(purpose), rec.ID),
 	}
 
-	return SendEmail(db, EmailSendOptions{To: normalizedEmail, Subject: subject, Text: text, HTML: html, Headers: headers})
+	if err := SendEmail(db, EmailSendOptions{To: normalizedEmail, Subject: subject, Text: text, HTML: html, Headers: headers}); err != nil {
+		// Roll back code row so transient send failure never triggers a false cooldown lockout.
+		_ = db.Delete(&rec).Error
+		return err
+	}
+	return nil
 }
 
 func VerifyEmailCode(db *gorm.DB, email string, purpose VerificationPurpose, code string) error {
@@ -472,4 +508,46 @@ func GetDecryptedAliMailClientSecret(setting *models.EmailSetting) (string, erro
 		return "", errors.New("alimail secret is not configured")
 	}
 	return secret, nil
+}
+
+// SendWelcomeEmail sends a clean transactional welcome email after registration.
+func SendWelcomeEmail(db *gorm.DB, customer models.Customer) {
+	if db == nil || strings.TrimSpace(customer.Email) == "" {
+		return
+	}
+	name := strings.TrimSpace(customer.FullName)
+	if name == "" {
+		name = "Valued Partner"
+	}
+	siteURL := getSiteURLForPurge()
+	subject := "Welcome to Vcocnc Spare Parts"
+	text := fmt.Sprintf(
+		"Hello %s,\n\nThank you for creating your Vcocnc account (%s).\n\nYou can now browse 180,000+ FANUC, Siemens, Yaskawa, Mitsubishi, and KEYENCE CNC spare parts, request fast quotes, and track orders online:\n%s/products\n\nNeed urgent part sourcing? Reply directly to this email with your part number.\n\nBest regards,\nVcocnc Engineering & Sales Team\n%s\n",
+		name, customer.Email, siteURL, siteURL,
+	)
+	html := fmt.Sprintf(
+		`<!doctype html><html><body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">`+
+			`<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;padding:32px 16px;"><tr><td align="center">`+
+			`<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%%;background:#ffffff;border:1px solid #e4e4e7;border-radius:12px;overflow:hidden;">`+
+			`<tr><td style="padding:20px 28px;background:#18181b;color:#ffffff;font-size:15px;font-weight:700;">Vcocnc Spare Parts</td></tr>`+
+			`<tr><td style="padding:28px;">`+
+			`<h1 style="margin:0 0 10px 0;font-size:20px;color:#09090b;">Welcome, %s</h1>`+
+			`<p style="margin:0 0 16px 0;font-size:14px;line-height:1.65;color:#3f3f46;">Your account has been verified and activated. You now have full access to our industrial CNC &amp; automation spare parts catalog (FANUC, Siemens, Yaskawa, KEYENCE, Mitsubishi &amp; more), order tracking, and priority technical quotes.</p>`+
+			`<div style="margin:22px 0;">`+
+			`<a href="%s/products" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:11px 20px;border-radius:8px;">Browse Spare Parts</a>`+
+			`&nbsp;&nbsp;<a href="%s/contact" style="display:inline-block;background:#ffffff;color:#18181b;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border:1px solid #e4e4e7;border-radius:8px;">Request a Quote</a>`+
+			`</div>`+
+			`<p style="margin:0;font-size:13px;line-height:1.6;color:#71717a;">Have an urgent part number? Simply reply to this email with the model/SKU and quantity.</p>`+
+			`</td></tr>`+
+			`<tr><td style="padding:16px 28px;background:#fafafa;border-top:1px solid #f4f4f5;font-size:12px;color:#a1a1aa;">Vcocnc Spare Parts · <a href="%s" style="color:#52525b;text-decoration:none;">%s</a></td></tr>`+
+			`</table></td></tr></table></body></html>`,
+		strings.ReplaceAll(name, "<", "&lt;"), siteURL, siteURL, siteURL, siteURL,
+	)
+	_ = SendEmail(db, EmailSendOptions{
+		To:      strings.ToLower(strings.TrimSpace(customer.Email)),
+		Subject: subject,
+		Text:    text,
+		HTML:    html,
+		Headers: map[string]string{"X-Entity-Ref-ID": fmt.Sprintf("welcome:%d", customer.ID)},
+	})
 }

@@ -307,11 +307,21 @@ func (nc *NewsController) GetPublicArticles(c *gin.Context) {
 		totalPages++
 	}
 
+	responses := toArticleResponses(articles)
+	if c.Query("include_content") != "true" && c.Query("include_content") != "1" {
+		for i := range responses {
+			responses[i].Content = ""
+			for j := range responses[i].Translations {
+				responses[i].Translations[j].Content = ""
+			}
+		}
+	}
+
 	c.JSON(http.StatusOK, models.APIResponse{
 		Success: true,
 		Message: "OK",
 		Data: models.PaginationResponse{
-			Data:       toArticleResponses(articles),
+			Data:       responses,
 			Page:       page,
 			PageSize:   pageSize,
 			Total:      total,

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import Image from 'next/image';
 import { toast } from 'react-hot-toast';
+import { trackAnalyticsEvent } from '@/lib/analytics-tracker';
 import {
   CheckCircleIcon,
   EnvelopeIcon,
@@ -166,6 +167,14 @@ export default function QuickQuoteModal() {
       });
 
       setSubmittedId(result?.id ?? 0);
+      trackAnalyticsEvent('quote_submit', {
+        props: {
+          sku: product?.sku || '',
+          brand: product?.brand || '',
+          quantity: Number(quantity) || 1,
+        },
+        value: (Number(product?.price) || 0) * (Number(quantity) || 1),
+      });
       toast.success('Quote request submitted! Our team will reply shortly.');
     } catch (error: unknown) {
       const msg =

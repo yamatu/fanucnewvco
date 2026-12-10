@@ -14,6 +14,7 @@ export const PRIVATE_ROBOTS_PATHS = [
   '/register',
   '/forgot-password',
   '/track-order',
+  '/_vco_trap/',
 ] as const;
 
 export function isPrivateRobotsPath(pathname: string): boolean {

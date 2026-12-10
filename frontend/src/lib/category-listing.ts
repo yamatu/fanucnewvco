@@ -96,6 +96,9 @@ const INTERNAL_CATEGORY_SLUGS = new Set([
   'imported-products-review',
   'uncategorized',
   'unassigned',
+  'unidentified-spare-parts',
+  'spare-parts',
+  'industrial-automation-spare-parts',
 ]);
 
 export function isInternalCategory(category: Pick<Category, 'slug' | 'path'> | null | undefined): boolean {
