@@ -262,11 +262,11 @@
 }
 
 @keyframes admin-page-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .admin-page {
-  animation: admin-page-in 0.18s var(--adm-ease) both;
+  animation: admin-page-in 0.18s var(--adm-ease);
   max-width: 1440px;
   margin-inline: auto;
 }

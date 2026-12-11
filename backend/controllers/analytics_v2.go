@@ -929,29 +929,37 @@ func (ac *AnalyticsController) V2Realtime(c *gin.Context) {
 		feed = []feedRow{}
 	}
 	type activeSessRow struct {
-		SessionID     string    `json:"session_id"`
-		CountryCode   string    `json:"country_code"`
-		Country       string    `json:"country"`
-		City          string    `json:"city"`
-		Device        string    `json:"device"`
-		Browser       string    `json:"browser"`
-		OS            string    `json:"os"`
-		Channel       string    `json:"channel"`
-		ReferrerHost  string    `json:"referrer_host"`
-		ExitPath      string    `json:"exit_path"`
-		Pageviews     int       `json:"pageviews"`
-		Events        int       `json:"events"`
-		IsNewVisitor  bool      `json:"is_new_visitor"`
-		IPAddress     string    `json:"ip_address"`
-		PowStatus     string    `json:"pow_status"`
-		IsBanned      bool      `json:"is_banned" gorm:"-"`
-		CustomerEmail string    `json:"customer_email"`
-		StartedAt     time.Time `json:"started_at"`
-		LastSeenAt    time.Time `json:"last_seen_at"`
+		SessionID         string    `json:"session_id"`
+		CountryCode       string    `json:"country_code"`
+		Country           string    `json:"country"`
+		City              string    `json:"city"`
+		Device            string    `json:"device"`
+		Browser           string    `json:"browser"`
+		OS                string    `json:"os"`
+		Channel           string    `json:"channel"`
+		ReferrerHost      string    `json:"referrer_host"`
+		UTMCampaign       string    `json:"utm_campaign,omitempty"`
+		SearchKeyword     string    `json:"search_keyword,omitempty"`
+		EntryPath         string    `json:"entry_path"`
+		ExitPath          string    `json:"exit_path"`
+		Pageviews         int       `json:"pageviews"`
+		Events            int       `json:"events"`
+		IsNewVisitor      bool      `json:"is_new_visitor"`
+		IPAddress         string    `json:"ip_address"`
+		PowStatus         string    `json:"pow_status"`
+		IsBanned          bool      `json:"is_banned" gorm:"-"`
+		CustomerEmail     string    `json:"customer_email"`
+		StartedAt         time.Time `json:"started_at"`
+		LastSeenAt        time.Time `json:"last_seen_at"`
+		InferredKeyword   string    `json:"inferred_keyword,omitempty" gorm:"-"`
+		KeywordBasis      string    `json:"keyword_basis,omitempty" gorm:"-"`
+		KeywordConfidence string    `json:"keyword_confidence,omitempty" gorm:"-"`
+		KeywordDetail     string    `json:"keyword_detail,omitempty" gorm:"-"`
 	}
 	var activeSessions []activeSessRow
 	_ = db.Raw(`SELECT s.session_id, s.country_code, s.country, s.city, s.device, s.browser, s.os,
-		s.channel, s.referrer_host, s.exit_path, s.pageviews, s.events, s.is_new_visitor,
+		s.channel, s.referrer_host, s.utm_campaign, s.search_keyword, s.entry_path, s.exit_path,
+		s.pageviews, s.events, s.is_new_visitor,
 		s.ip_address, s.pow_status,
 		COALESCE(cu.email, '') AS customer_email, s.started_at, s.last_seen_at
 		FROM analytics_sessions s LEFT JOIN customers cu ON cu.id = s.customer_id
@@ -959,6 +967,28 @@ func (ac *AnalyticsController) V2Realtime(c *gin.Context) {
 		ORDER BY s.last_seen_at DESC LIMIT 30`, since5).Scan(&activeSessions).Error
 	if activeSessions == nil {
 		activeSessions = []activeSessRow{}
+	}
+	if len(activeSessions) > 0 {
+		kwInputs := make([]kwSessionInput, 0, len(activeSessions))
+		for _, a := range activeSessions {
+			kwInputs = append(kwInputs, kwSessionInput{
+				SessionID:     a.SessionID,
+				Channel:       a.Channel,
+				ReferrerHost:  a.ReferrerHost,
+				UTMCampaign:   a.UTMCampaign,
+				SearchKeyword: a.SearchKeyword,
+				EntryPath:     a.EntryPath,
+			})
+		}
+		kwMap := resolveSessionKeywords(db, kwInputs)
+		for i := range activeSessions {
+			if ik, ok := kwMap[activeSessions[i].SessionID]; ok {
+				activeSessions[i].InferredKeyword = ik.Keyword
+				activeSessions[i].KeywordBasis = ik.Basis
+				activeSessions[i].KeywordConfidence = ik.Confidence
+				activeSessions[i].KeywordDetail = ik.Detail
+			}
+		}
 	}
 	banSet := services.BuildBannedLookupSet(c.Request.Context())
 	for i := range activeSessions {
@@ -993,13 +1023,17 @@ func (ac *AnalyticsController) V2Realtime(c *gin.Context) {
 
 type anSessionRow struct {
 	models.AnalyticsSession
-	Duration      int64    `json:"duration"`
-	IsLive        bool     `json:"is_live"`
-	CustomerEmail string   `json:"customer_email"`
-	CustomerName  string   `json:"customer_name"`
-	EventNames    []string `json:"event_names" gorm:"-"`
-	VisitCount    int64    `json:"visit_count" gorm:"-"`
-	IsBanned      bool     `json:"is_banned" gorm:"-"`
+	Duration          int64    `json:"duration"`
+	IsLive            bool     `json:"is_live"`
+	CustomerEmail     string   `json:"customer_email"`
+	CustomerName      string   `json:"customer_name"`
+	EventNames        []string `json:"event_names" gorm:"-"`
+	VisitCount        int64    `json:"visit_count" gorm:"-"`
+	IsBanned          bool     `json:"is_banned" gorm:"-"`
+	InferredKeyword   string   `json:"inferred_keyword,omitempty" gorm:"-"`
+	KeywordBasis      string   `json:"keyword_basis,omitempty" gorm:"-"`
+	KeywordConfidence string   `json:"keyword_confidence,omitempty" gorm:"-"`
+	KeywordDetail     string   `json:"keyword_detail,omitempty" gorm:"-"`
 }
 
 func (ac *AnalyticsController) V2Sessions(c *gin.Context) {
@@ -1033,8 +1067,8 @@ func (ac *AnalyticsController) V2Sessions(c *gin.Context) {
 			search = search[:100]
 		}
 		like := "%" + strings.ReplaceAll(strings.ReplaceAll(search, "%", "\\%"), "_", "\\_") + "%"
-		where += " AND (s.ip_address LIKE ? OR s.visitor_id = ? OR s.session_id = ? OR s.entry_path LIKE ? OR s.exit_path LIKE ? OR s.city LIKE ? OR s.country LIKE ? OR s.referrer_host LIKE ? OR s.utm_source LIKE ? OR s.utm_campaign LIKE ? OR COALESCE(cu.email,'') LIKE ? OR COALESCE(cu.full_name,'') LIKE ?)"
-		args = append(args, like, search, search, like, like, like, like, like, like, like, like, like)
+		where += " AND (s.ip_address LIKE ? OR s.visitor_id = ? OR s.session_id = ? OR s.entry_path LIKE ? OR s.exit_path LIKE ? OR s.city LIKE ? OR s.country LIKE ? OR s.referrer_host LIKE ? OR s.utm_source LIKE ? OR s.utm_campaign LIKE ? OR s.search_keyword LIKE ? OR COALESCE(cu.email,'') LIKE ? OR COALESCE(cu.full_name,'') LIKE ?)"
+		args = append(args, like, search, search, like, like, like, like, like, like, like, like, like, like)
 	}
 	switch c.Query("has") {
 	case "live":
@@ -1092,6 +1126,18 @@ func (ac *AnalyticsController) V2Sessions(c *gin.Context) {
 			counts[v.VisitorID] = v.N
 		}
 		banSet := services.BuildBannedLookupSet(c.Request.Context())
+		kwInputs := make([]kwSessionInput, 0, len(rows))
+		for _, r := range rows {
+			kwInputs = append(kwInputs, kwSessionInput{
+				SessionID:     r.SessionID,
+				Channel:       r.Channel,
+				ReferrerHost:  r.ReferrerHost,
+				UTMCampaign:   r.UTMCampaign,
+				SearchKeyword: r.SearchKeyword,
+				EntryPath:     r.EntryPath,
+			})
+		}
+		kwMap := resolveSessionKeywords(db, kwInputs)
 		for i := range rows {
 			rows[i].EventNames = names[rows[i].SessionID]
 			if rows[i].EventNames == nil {
@@ -1102,6 +1148,12 @@ func (ac *AnalyticsController) V2Sessions(c *gin.Context) {
 			rows[i].IsBanned = banSet.Contains(rows[i].IPAddress)
 			if rows[i].PowStatus == "" {
 				rows[i].PowStatus = "none"
+			}
+			if ik, ok := kwMap[rows[i].SessionID]; ok {
+				rows[i].InferredKeyword = ik.Keyword
+				rows[i].KeywordBasis = ik.Basis
+				rows[i].KeywordConfidence = ik.Confidence
+				rows[i].KeywordDetail = ik.Detail
 			}
 		}
 	}
@@ -1160,6 +1212,21 @@ func (ac *AnalyticsController) V2SessionDetail(c *gin.Context) {
 	row.IsBanned = services.IsIPBanned(c.Request.Context(), row.IPAddress)
 	if row.PowStatus == "" {
 		row.PowStatus = "none"
+	}
+	if kwMap := resolveSessionKeywords(db, []kwSessionInput{{
+		SessionID:     row.SessionID,
+		Channel:       row.Channel,
+		ReferrerHost:  row.ReferrerHost,
+		UTMCampaign:   row.UTMCampaign,
+		SearchKeyword: row.SearchKeyword,
+		EntryPath:     row.EntryPath,
+	}}); len(kwMap) > 0 {
+		if ik, ok := kwMap[row.SessionID]; ok {
+			row.InferredKeyword = ik.Keyword
+			row.KeywordBasis = ik.Basis
+			row.KeywordConfidence = ik.Confidence
+			row.KeywordDetail = ik.Detail
+		}
 	}
 	c.JSON(http.StatusOK, models.APIResponse{Success: true, Message: "OK", Data: gin.H{
 		"session":            row,

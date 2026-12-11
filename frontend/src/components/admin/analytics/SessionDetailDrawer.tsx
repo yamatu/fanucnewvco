@@ -11,6 +11,7 @@ import {
   SparklesIcon,
   NoSymbolIcon,
   ShieldCheckIcon,
+  MagnifyingGlassIcon,
 } from '@heroicons/react/24/outline';
 import { AnalyticsService } from '@/services/analytics.service';
 import { queryKeys } from '@/lib/react-query';
@@ -23,6 +24,7 @@ import {
   formatMoney,
   formatMs,
 } from './AnalyticsUtils';
+import { keywordBasisMeta } from './InboundKeywordsCard';
 
 interface SessionDetailDrawerProps {
   sessionId: string | null;
@@ -271,6 +273,32 @@ export default function SessionDetailDrawer({
                     )}
                   </div>
                 </div>
+
+                {s.inferred_keyword && (() => {
+                  const km = keywordBasisMeta(s.keyword_basis, zh);
+                  return (
+                    <div className="flex items-start gap-2.5 rounded-lg border border-indigo-100 bg-indigo-50/45 px-2.5 py-2">
+                      <MagnifyingGlassIcon className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-slate-500">{zh ? '可能搜索词：' : 'Probable Keyword: '}</span>
+                          <span className="font-bold text-slate-900">{s.inferred_keyword}</span>
+                          <span
+                            title={km.hint}
+                            className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold ${km.className}`}
+                          >
+                            {km.label}
+                          </span>
+                        </div>
+                        {s.keyword_detail && (
+                          <div className="mt-0.5 text-[11px] text-slate-500 truncate" title={s.keyword_detail}>
+                            {s.keyword_detail}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {(s.utm_source || s.utm_medium || s.utm_campaign) && (
                   <div className="flex items-start gap-2.5">

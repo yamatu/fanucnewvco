@@ -269,6 +269,7 @@ export interface V2RealtimeActiveSession {
   os: string;
   channel: string;
   referrer_host: string;
+  entry_path?: string;
   exit_path: string;
   pageviews: number;
   events: number;
@@ -279,6 +280,10 @@ export interface V2RealtimeActiveSession {
   customer_email: string;
   started_at: string;
   last_seen_at: string;
+  inferred_keyword?: string;
+  keyword_basis?: V2KeywordBasis;
+  keyword_confidence?: 'high' | 'medium' | 'low';
+  keyword_detail?: string;
 }
 
 export interface V2RealtimeResponse {
@@ -322,6 +327,41 @@ export interface V2SearchKeywordRow {
   zero_results: number;
 }
 
+export type V2KeywordBasis =
+  | 'exact'
+  | 'site_search'
+  | 'product_sku'
+  | 'category'
+  | 'article'
+  | 'brand'
+  | 'direct_product';
+
+export interface V2InboundKeywordRow {
+  keyword: string;
+  detail?: string;
+  basis: V2KeywordBasis;
+  confidence: 'high' | 'medium' | 'low';
+  top_channel: string;
+  top_referrer: string;
+  entry_path: string;
+  visitors: number;
+  visits: number;
+  pageviews: number;
+  avg_duration: number;
+  events: number;
+}
+
+export interface V2InboundKeywordsResponse {
+  keywords: V2InboundKeywordRow[];
+  summary: {
+    total_sessions: number;
+    exact_visits: number;
+    search_inferred_visits: number;
+    ai_visits: number;
+    direct_product_visits: number;
+  };
+}
+
 export interface V2EventsResponse {
   events: V2EventSummaryRow[];
   searches: V2SearchKeywordRow[];
@@ -343,6 +383,7 @@ export interface V2SessionRow {
   utm_source: string;
   utm_medium: string;
   utm_campaign: string;
+  search_keyword?: string;
   device: string;
   browser: string;
   os: string;
@@ -363,6 +404,10 @@ export interface V2SessionRow {
   customer_name: string;
   event_names: string[];
   visit_count: number;
+  inferred_keyword?: string;
+  keyword_basis?: V2KeywordBasis;
+  keyword_confidence?: 'high' | 'medium' | 'low';
+  keyword_detail?: string;
 }
 
 export interface V2SessionsResponse {
@@ -483,6 +528,13 @@ export class AnalyticsService {
     const response = await apiClient.get<APIResponse<V2EventsResponse>>(`/admin/analytics/v2/events?${qs}`);
     if (response.data.success && response.data.data) return response.data.data;
     throw new Error(response.data.message || 'Failed to fetch custom events');
+  }
+
+  static async getV2Keywords(query: V2BaseQuery): Promise<V2InboundKeywordsResponse> {
+    const qs = buildV2Params(query);
+    const response = await apiClient.get<APIResponse<V2InboundKeywordsResponse>>(`/admin/analytics/v2/keywords?${qs}`);
+    if (response.data.success && response.data.data) return response.data.data;
+    throw new Error(response.data.message || 'Failed to fetch inbound search keywords');
   }
 
   static async exportV2SessionsCSV(
