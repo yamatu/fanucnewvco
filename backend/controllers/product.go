@@ -310,13 +310,19 @@ func (pc *ProductController) GetProducts(c *gin.Context) {
 	} else if c.Query("include_attributes") == "true" {
 		query = withProductPreloads(db.Model(&models.Product{}))
 	} else {
-		// Admin list view skips preloading the 1.29M-row product_attributes table
-		// and purchase_links; full preloads remain active on single-product GET.
+		// Admin list view skips preloading the 1.29M-row product_attributes table,
+		// purchase_links, and unused translations; full preloads remain on single-product GET.
 		query = db.Model(&models.Product{}).
-			Preload("Category").
-			Preload("Translations")
+			Preload("Category", func(tx *gorm.DB) *gorm.DB {
+				return tx.Select("id, name, slug, parent_id")
+			})
+		if c.Query("include_translations") == "true" {
+			query = query.Preload("Translations")
+		}
 		if hasImagesTable() {
-			query = query.Preload("Images")
+			query = query.Preload("Images", func(tx *gorm.DB) *gorm.DB {
+				return tx.Select("id, product_id, url, is_primary, sort_order")
+			})
 		}
 	}
 
@@ -460,13 +466,26 @@ func (pc *ProductController) GetProducts(c *gin.Context) {
 			var preloadDB *gorm.DB
 			if !isPublic && c.Query("include_attributes") == "true" {
 				preloadDB = withProductPreloads(db.Model(&models.Product{}))
-			} else {
-				preloadDB = db.Model(&models.Product{}).Preload("Category").Preload("Translations")
-				if isPublic {
-					preloadDB = preloadDB.Preload("Category.Translations")
-				}
+			} else if isPublic {
+				preloadDB = db.Model(&models.Product{}).
+					Preload("Category").
+					Preload("Category.Translations").
+					Preload("Translations")
 				if hasImagesTable() {
 					preloadDB = preloadDB.Preload("Images")
+				}
+			} else {
+				preloadDB = db.Model(&models.Product{}).
+					Preload("Category", func(tx *gorm.DB) *gorm.DB {
+						return tx.Select("id, name, slug, parent_id")
+					})
+				if c.Query("include_translations") == "true" {
+					preloadDB = preloadDB.Preload("Translations")
+				}
+				if hasImagesTable() {
+					preloadDB = preloadDB.Preload("Images", func(tx *gorm.DB) *gorm.DB {
+						return tx.Select("id, product_id, url, is_primary, sort_order")
+					})
 				}
 			}
 			if err := preloadDB.Where("id IN ?", pageIDs).Find(&fetched).Error; err != nil {

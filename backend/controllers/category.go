@@ -1,9 +1,12 @@
 package controllers
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"fanuc-backend/config"
 	"fanuc-backend/models"
@@ -179,8 +182,13 @@ func (cc *CategoryController) GetCategories(c *gin.Context) {
 
 	flat := c.Query("flat") == "true"
 	includeInactive := c.Query("include_inactive") == "true"
+	compact := c.Query("compact") == "1" || c.Query("compact") == "true"
+	noTranslations := compact || c.Query("no_translations") == "1" || c.Query("no_translations") == "true"
 
-	query := db.Model(&models.Category{}).Preload("Translations").Order("sort_order ASC, name ASC")
+	query := db.Model(&models.Category{}).Order("sort_order ASC, name ASC")
+	if !noTranslations {
+		query = query.Preload("Translations")
+	}
 	if !includeInactive {
 		query = query.Where("is_active = ?", true)
 	}
@@ -192,25 +200,50 @@ func (cc *CategoryController) GetCategories(c *gin.Context) {
 	}
 
 	tree := services.BuildCategoryTree(cats)
-	// One grouped query supplies active-product counts for the whole tree, so
-	// storefront pages can sort brands by size without per-category requests.
-	type categoryCountRow struct {
-		CategoryID uint
-		Count      int64
-	}
-	var countRows []categoryCountRow
-	if err := db.Model(&models.Product{}).
-		Select("category_id AS category_id, COUNT(*) AS count").
-		Where("is_active = ?", true).
-		Group("category_id").
-		Scan(&countRows).Error; err == nil {
-		directCounts := make(map[uint]int64, len(countRows))
-		for _, row := range countRows {
-			directCounts[row.CategoryID] = row.Count
+	// One grouped query (cached 30s in Redis) supplies active-product counts for
+	// the whole tree without scanning 540k products on every admin/storefront load.
+	var directCounts map[uint]int64
+	const countsCacheKey = "cache:categories:active_counts:v1"
+	if rdb := config.GetRedis(); rdb != nil {
+		rctx, rcancel := context.WithTimeout(c.Request.Context(), 120*time.Millisecond)
+		if raw, err := rdb.Get(rctx, countsCacheKey).Bytes(); err == nil && len(raw) > 0 {
+			var cached map[uint]int64
+			if json.Unmarshal(raw, &cached) == nil {
+				directCounts = cached
+			}
 		}
+		rcancel()
+	}
+	if directCounts == nil {
+		type categoryCountRow struct {
+			CategoryID uint
+			Count      int64
+		}
+		var countRows []categoryCountRow
+		if err := db.Model(&models.Product{}).
+			Select("category_id AS category_id, COUNT(*) AS count").
+			Where("is_active = ?", true).
+			Group("category_id").
+			Scan(&countRows).Error; err == nil {
+			directCounts = make(map[uint]int64, len(countRows))
+			for _, row := range countRows {
+				directCounts[row.CategoryID] = row.Count
+			}
+			if rdb := config.GetRedis(); rdb != nil {
+				if payload, merr := json.Marshal(directCounts); merr == nil {
+					go func(data []byte) {
+						wctx, wcancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+						defer wcancel()
+						_ = rdb.Set(wctx, countsCacheKey, data, 30*time.Second).Err()
+					}(payload)
+				}
+			}
+		}
+	}
+	if directCounts != nil {
 		services.AttachCategoryProductCounts(tree, directCounts)
 	}
-	if c.Query("compact") == "1" || c.Query("compact") == "true" {
+	if compact {
 		includeEmpty := c.Query("include_empty") == "1" || c.Query("include_empty") == "true"
 		type compactCategoryNode struct {
 			ID           uint                  `json:"id"`
